@@ -159,13 +159,16 @@ redirects to a login page, which would otherwise parse as "no patient found" and
 silently create duplicates. Any response that starts with `<` is reported as an
 expired session.
 
+`searchBy` is always `name`: the clinic confirmed that id lookups resolve
+through it, and that a missing patient returns `[]`.
+
 **Every lookup must miss before a patient counts as missing.** A create is
 triggered by *no results*, so a single failed lookup is the one thing that can
 produce a duplicate patient. Each identifier is therefore searched in three
 forms — as printed (`123456789-1`), digits only (`1234567891`), and the first 9
-digits, the length of an Israeli ת.ז — across both `searchBy=id` and
-`searchBy=name`, and every one of them must come back empty. A match found on
-the shortened form is reported as a warning for a human to confirm.
+digits, the length of an Israeli ת.ז — and every one must come back empty. A
+match found only on the shortened form is reported as a warning for a human to
+confirm.
 
 **A returned row is a candidate, never a confirmation.** The endpoint does a
 CONTAINS match over a display string concatenating name, ת.ז and phone — the

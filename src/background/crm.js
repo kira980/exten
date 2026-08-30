@@ -8,12 +8,15 @@
  */
 
 import { matchPatientRow, buildSearchUrl, buildSearchAttempts } from '../crm/match.js';
+import { classifySubmitResult } from '../crm/submit.js';
 
 export const MSG = {
   PING: 'CRM_PING',
   SEARCH: 'CRM_SEARCH',
   CREATE: 'CRM_CREATE',
-  FETCH: 'CRM_FETCH'
+  FETCH: 'CRM_FETCH',
+  SUBMIT: 'CRM_SUBMIT',
+  VERIFY: 'CRM_VERIFY'
 };
 
 export class CrmError extends Error {
@@ -187,21 +190,57 @@ export async function createPatient(record, config, { dryRun = false } = {}) {
   await assertReachable(config);
   const tab = await findOrCreateTab(config.origin);
   await navigate(tab.id, config.newPatientUrl);
-  const submit = config.autoSubmit && !dryRun;
-  const res = await send(
-    tab.id,
-    { type: MSG.CREATE, record, config, submit },
-    60000
-  );
-  return {
-    submitted: Boolean(res.submitted),
-    filled: res.filled ?? [],
-    unmapped: res.unmapped ?? [],
-    truncated: res.truncated ?? [],
-    needsHuman: res.needsHuman ?? null,
+
+  const filledRes = await send(tab.id, { type: MSG.CREATE, record, config }, 60000);
+  const base = {
+    filled: filledRes.filled ?? [],
+    unmapped: filledRes.unmapped ?? [],
+    truncated: filledRes.truncated ?? [],
     tabId: tab.id,
-    resultUrl: res.url ?? null
+    resultUrl: filledRes.url ?? null
   };
+
+  if (dryRun || !config.autoSubmit) {
+    return { ...base, submitted: false };
+  }
+  if (!config.form?.submitSelector) {
+    return {
+      ...base,
+      submitted: false,
+      needsHuman: 'No submit selector is configured, so the form was filled but not saved.'
+    };
+  }
+
+  // Clicking Save navigates, which tears down the content script — so click,
+  // let the page settle, then re-inject and ask what it landed on.
+  await send(tab.id, { type: MSG.SUBMIT, config }, 15000);
+  await settleTab(tab.id);
+  const page = await send(tab.id, { type: MSG.VERIFY, config }, 15000);
+  const verdict = classifySubmitResult(page, config);
+
+  if (verdict.status === 'rejected') {
+    throw new CrmError(verdict.reason, {
+      stage: 'submit',
+      detail: { errors: verdict.errors, url: page.url, filled: base.filled }
+    });
+  }
+  return {
+    ...base,
+    submitted: verdict.status === 'saved',
+    resultUrl: page.url ?? base.resultUrl,
+    needsHuman: verdict.status === 'unconfirmed' ? verdict.reason : null,
+    reason: verdict.reason
+  };
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Give a click time to start navigating, then wait for the load to finish. */
+async function settleTab(tabId, { settleMs = 1500, timeoutMs = 25000 } = {}) {
+  await delay(settleMs);
+  const tab = await chrome.tabs.get(tabId);
+  if (tab.status !== 'complete') await waitForLoad(tabId, timeoutMs);
+  await delay(300); // let client-side validation paint its messages
 }
 
 /** Used by the options page to validate selectors against the live CRM. */

@@ -80,14 +80,15 @@ export const DEFAULT_SETTINGS = {
       mode: 'api',
 
       api: {
-        url: 'https://app.cliniclicks.com/albtof/manager/PatientDataForSearchBar/0e346566-2af2-4e05-ac4b-b49600ec8d73?searchBy={{searchBy}}&term={{term}}',
+        // searchBy is always "name": the clinic confirmed id lookups work
+        // through it, and an empty array means no such patient.
+        url: 'https://app.cliniclicks.com/albtof/manager/PatientDataForSearchBar/0e346566-2af2-4e05-ac4b-b49600ec8d73?searchBy=name&term={{term}}',
         /**
-         * Tried in order; every one must come back empty before a patient is
-         * treated as missing. `id` is the precise lookup, `name` is the
-         * proven-working fallback (its display string carries the ת.ז too).
+         * The identifier is still searched in several forms (as printed, bare
+         * digits, and truncated to the 9 digits of an Israeli ת.ז). Every one
+         * must come back empty before the patient counts as missing.
          */
-        searchBy: ['id', 'name'],
-        maxAttempts: 6,
+        maxAttempts: 3,
         /** Row keys in the endpoint's response. */
         labelField: 'value',      // "name | national id | phone"
         idField: 'PatientId',     // the CRM's internal id, kept on the job
@@ -126,11 +127,15 @@ export const DEFAULT_SETTINGS = {
       nationalId: '#Patient_TeudatZehut',   // ת.ז/מספר מזהה (max 50)
       phone: '#Patient_Phone',              // טלפון מטופל/ת (max 20)
 
-      // The Save button sits outside the captured form fragment, so it is not
-      // configured: the extension fills the form and stops for a human. Fill
-      // this in to enable autoSubmit.
-      submitSelector: '',
+      // שמירה
+      submitSelector: 'button[type="submit"][name="saveForm"]',
+      /**
+       * Saving posts the form and navigates. There is no known success banner,
+       * so a save is confirmed by the page leaving /patient/new/ — see
+       * src/crm/submit.js.
+       */
       successSelector: '',
+      formUrlPattern: '/patient/new/',
       // ASP.NET MVC unobtrusive validation marks failures with these.
       errorSelector: '.input-validation-error, .field-validation-error'
     },

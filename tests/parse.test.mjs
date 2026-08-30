@@ -23,8 +23,8 @@ test('plain-text approval: every labelled field lands in the record', () => {
   assert.deepEqual(r.missing, []);
   assert.equal(r.record.patientId, 'PT-4471');
   assert.equal(r.record.fullName, 'Ahmed M. Hosh');
-  assert.equal(r.record.firstName, 'Ahmed M.');
-  assert.equal(r.record.lastName, 'Hosh');
+  assert.equal(r.record.firstName, 'Ahmed');
+  assert.equal(r.record.lastName, 'M. Hosh');
   assert.equal(r.record.dateOfBirth, '1990-03-12');
   assert.equal(r.record.gender, 'male');
   assert.equal(r.record.phone, '+966551234567');
@@ -129,6 +129,7 @@ test('date disambiguation follows the configured hint', () => {
 test('name splitting keeps a single token as the given name', () => {
   assert.deepEqual(splitName('Cher'), { firstName: 'Cher', lastName: null });
   assert.deepEqual(splitName('Dr. Sara Nabil'), { firstName: 'Sara', lastName: 'Nabil' });
+  assert.deepEqual(splitName('אחמד מוחמד חוש'), { firstName: 'אחמד', lastName: 'מוחמד חוש' });
 });
 
 test('phones shorter than 7 digits are rejected', () => {
@@ -265,11 +266,11 @@ test('a single-token name warns that no family name exists', () => {
   assert.match(r.warnings.join(' '), /no family name could be derived/);
 });
 
-test('a three-part name reports how it was split', () => {
+test('a name splits at the first space: given name, then family name', () => {
   const r = parseApprovalEmail({ text: 'שם: אחמד מוחמד חוש\nאושרה הפעולה\n' });
-  assert.equal(r.record.firstName, 'אחמד מוחמד');
-  assert.equal(r.record.lastName, 'חוש');
-  assert.match(r.warnings.join(' '), /check that is right before saving/);
+  assert.equal(r.record.firstName, 'אחמד');
+  assert.equal(r.record.lastName, 'מוחמד חוש');
+  assert.equal(r.warnings.length, 0);
 });
 
 test('a two-part name splits without a warning', () => {

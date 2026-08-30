@@ -7,7 +7,7 @@ const FORM_KEYS = [
   'gender', 'phone', 'email', 'insurer', 'policyNumber', 'approvalNumber',
   'treatment', 'treatmentCode', 'sessionsApproved', 'approvalDate', 'validUntil',
   'physician', 'letterDate', 'notes',
-  'submitSelector', 'successSelector', 'errorSelector'
+  'submitSelector', 'successSelector', 'errorSelector', 'formUrlPattern'
 ];
 
 let settings;

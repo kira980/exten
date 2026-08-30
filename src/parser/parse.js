@@ -298,8 +298,6 @@ function buildResult(hits, { body, required, dateHint, email, services = [] }) {
     const tokens = cleanValue(fullName).split(' ').filter(Boolean);
     if (tokens.length === 1) {
       warnings.push(`"${fullName}" is a single name, so no family name could be derived — the CRM requires one.`);
-    } else if (tokens.length > 2) {
-      warnings.push(`Split "${fullName}" into first "${record.firstName}" and family "${record.lastName}" — check that is right before saving.`);
     }
   }
 

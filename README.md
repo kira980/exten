@@ -37,6 +37,7 @@ src/
     normalize.js        dates, RTL digits, phones, ת.ז check digit
   crm/
     match.js            PURE: verifies a search hit is really this patient
+    submit.js           PURE: saved, rejected, or unconfirmed?
   content/
     crm-content.js      runs in the CRM tab: same-origin fetch, fill, submit
   common/
@@ -47,6 +48,7 @@ src/
 tests/
   parse.test.mjs        30 tests over tests/fixtures/* (incl. a Clalit letter)
   match.test.mjs        18 tests on CRM search-result verification
+  submit.test.mjs        7 tests on the save verdict
 ```
 
 ## Getting started
@@ -75,6 +77,7 @@ tenant). Verify search with **Test patient search** in Options, and the form
 with **Test selectors** on an open `/patient/new/` page.
 
 Four fields are filled — שם פרטי, שם משפחה, ת.ז/מספר מזהה, טלפון מטופל/ת — and
-nothing else on the form is touched. The Save button is not configured, so the
-extension fills the form and stops for a human; see
-[docs/DESIGN.md#clinicLicks](docs/DESIGN.md#clinicLicks) to enable auto-submit.
+nothing else on the form is touched. Saving (שמירה) is wired but off: the
+extension ships in dry run, filling the form and leaving it for a human. A save
+counts as successful only when the CRM leaves the new-patient page and shows no
+validation error; anything else becomes `needs_review`, never `created`.

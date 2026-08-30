@@ -83,15 +83,19 @@ export function normalizeGender(raw) {
 }
 
 /**
- * Split a display name. Single-token names keep everything in `firstName`;
- * anything else takes the last token as the family name. Deliberately simple —
- * if the email carries explicit first/last labels those win over this.
+ * Split a display name at the FIRST space: the token before it is the given
+ * name, everything after it is the family name. This is the clinic's own rule,
+ * so "אחמד מוחמד חוש" is first "אחמד", family "מוחמד חוש".
+ *
+ * A single-token name has no family name at all — the caller warns about that,
+ * because the CRM requires one. Explicit first/last labels in the email always
+ * win over this.
  */
 export function splitName(fullName) {
   const parts = cleanValue(fullName).replace(/^(mr|mrs|ms|dr)\.?\s+/i, '').split(' ').filter(Boolean);
   if (!parts.length) return { firstName: null, lastName: null };
   if (parts.length === 1) return { firstName: parts[0], lastName: null };
-  return { firstName: parts.slice(0, -1).join(' '), lastName: parts.at(-1) };
+  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
 }
 
 export function normalizeEmail(raw) {

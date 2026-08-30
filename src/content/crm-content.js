@@ -146,7 +146,7 @@
     return { ok: true, found: false, rowsSeen: rows.length, url: location.href };
   }
 
-  async function createPatient({ record, config, submit }) {
+  async function createPatient({ record, config }) {
     const form = config.form ?? {};
     const { filled, unmapped, truncated } = fillForm(record, form);
 
@@ -158,94 +158,58 @@
         detail: { unmapped, url: location.href }
       };
     }
-    if (!submit) {
-      return { ok: true, submitted: false, filled, unmapped, truncated, url: location.href };
-    }
-
-    // No Save button configured: fill and hand over rather than fail.
-    if (!form.submitSelector) {
-      return {
-        ok: true,
-        submitted: false,
-        filled,
-        unmapped,
-        truncated,
-        needsHuman: 'No submit selector is configured, so the form was filled but not saved.',
-        url: location.href
-      };
-    }
-
-    const btn = document.querySelector(form.submitSelector);
-    if (!btn) {
-      return { ok: false, stage: 'submit', error: `Submit button not found: ${form.submitSelector}`, detail: { filled, unmapped, truncated } };
-    }
-    btn.click();
-
-    const outcome = await waitForAny([form.successSelector, form.errorSelector], 20000);
-    if (!outcome) {
-      return {
-        ok: false,
-        stage: 'confirm',
-        error: 'Submitted, but neither a success nor an error banner appeared. Verify in the CRM before re-running.',
-        detail: { filled, unmapped, url: location.href }
-      };
-    }
-    if (form.errorSelector && outcome.selector === form.errorSelector) {
-      return {
-        ok: false,
-        stage: 'submit',
-        error: `CRM rejected the form: ${outcome.el.textContent.trim().slice(0, 300)}`,
-        detail: { filled, unmapped, truncated, url: location.href }
-      };
-    }
-    return { ok: true, submitted: true, filled, unmapped, truncated, url: location.href };
+    return { ok: true, filled, unmapped, truncated, url: location.href };
   }
 
   /**
-   * Same-origin JSON fetch from inside the CRM page.
+   * Click Save and return immediately.
    *
-   * This runs in the page's own origin so the session cookie is sent as a
-   * first-party request. The background worker cannot do this: its origin is
-   * chrome-extension://, so a SameSite=Lax session cookie would be dropped and
-   * the CRM would answer with its login page.
-   *
-   * Deliberately dumb: it fetches and hands back rows. Deciding whether a row
-   * is the right patient happens in src/crm/match.js, which is unit tested.
+   * Saving navigates the page, which destroys this content script along with
+   * any pending reply — so this must not await the outcome. The background
+   * worker waits for the load and then asks CRM_VERIFY what happened.
    */
-  async function fetchJson({ url }) {
-    let res;
-    try {
-      res = await fetch(url, {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-      });
-    } catch (err) {
-      return { ok: false, stage: 'search', error: `Request to the CRM failed: ${err.message}` };
+  function clickSubmit({ config }) {
+    const selector = config.form?.submitSelector;
+    if (!selector) {
+      return { ok: false, stage: 'submit', error: 'No submit selector is configured.' };
     }
+    const btn = document.querySelector(selector);
+    if (!btn) {
+      return { ok: false, stage: 'submit', error: `Submit button not found: ${selector}` };
+    }
+    if (btn.disabled) {
+      return { ok: false, stage: 'submit', error: 'The submit button is disabled — the form is probably incomplete.' };
+    }
+    // Defer past this reply so the response is delivered before navigation.
+    setTimeout(() => btn.click(), 0);
+    return { ok: true, clicked: true, url: location.href };
+  }
 
-    if (res.status === 401 || res.status === 403) {
-      return { ok: false, stage: 'session', error: `The CRM returned ${res.status} — the session is no longer signed in. Log in to the CRM tab and retry.` };
+  /**
+   * Read the page that the save landed on.
+   *
+   * Returns facts, not a verdict: still on the form, which validation messages
+   * are showing, whether a success marker is present. The background worker
+   * decides, so the rule lives in one testable place.
+   */
+  function verifySubmit({ config }) {
+    const form = config.form ?? {};
+    const errors = [];
+    if (form.errorSelector) {
+      for (const el of document.querySelectorAll(form.errorSelector)) {
+        const text = (el.textContent ?? '').trim()
+          || (el.title ?? '').trim()
+          || (el.getAttribute('name') ?? '');
+        if (isVisible(el) && text) errors.push(text.slice(0, 200));
+      }
     }
-    if (!res.ok) {
-      return { ok: false, stage: 'search', error: `The CRM search endpoint returned ${res.status}.` };
-    }
-
-    const text = await res.text();
-    // A login redirect answers 200 with HTML, which would otherwise look like
-    // "no results" and silently create duplicate patients.
-    if (/^\s*</.test(text)) {
-      return {
-        ok: false,
-        stage: 'session',
-        error: 'The search endpoint returned HTML instead of JSON — the CRM session has probably expired. Log in to the CRM tab and retry.',
-        detail: { snippet: text.slice(0, 200) }
-      };
-    }
-    try {
-      return { ok: true, rows: JSON.parse(text), url };
-    } catch (err) {
-      return { ok: false, stage: 'search', error: `The CRM search response was not JSON: ${err.message}`, detail: { snippet: text.slice(0, 200) } };
-    }
+    return {
+      ok: true,
+      url: location.href,
+      errors: [...new Set(errors)].slice(0, 10),
+      successPresent: Boolean(form.successSelector && document.querySelector(form.successSelector)),
+      formPresent: Boolean(form.submitSelector && document.querySelector(form.submitSelector))
+    };
   }
 
   function ping({ config }) {
@@ -271,6 +235,8 @@
           case 'CRM_FETCH': return await fetchJson(msg);
           case 'CRM_SEARCH': return await searchPatient(msg);
           case 'CRM_CREATE': return await createPatient(msg);
+          case 'CRM_SUBMIT': return clickSubmit(msg);
+          case 'CRM_VERIFY': return verifySubmit(msg);
           default: return { ok: false, error: `Unknown message ${msg?.type}` };
         }
       } catch (err) {

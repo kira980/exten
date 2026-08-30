@@ -188,7 +188,9 @@ export async function processMessage(messageId, settingsArg) {
         identifier,
         filled: created.filled,
         unmapped: created.unmapped,
-        truncated: created.truncated
+        truncated: created.truncated,
+        reason: created.reason ?? null,
+        url: created.resultUrl ?? null
       });
       await markProcessed(messageId, settings);
       if (settings.notifications.onSuccess) {
@@ -197,12 +199,14 @@ export async function processMessage(messageId, settingsArg) {
       return STATUS.CREATED;
     }
 
-    // Dry run or autoSubmit off: the form is filled and waiting for a human.
+    // Not submitted: a dry run, autoSubmit off, or a save the CRM would not
+    // confirm. Never reported as created — see src/crm/submit.js.
     await setStatus(messageId, STATUS.NEEDS_REVIEW, {
       identifier,
       filled: created.filled,
       unmapped: created.unmapped,
       truncated: created.truncated,
+      resultUrl: created.resultUrl ?? null,
       reason: created.needsHuman
         ?? (settings.dryRun ? 'Dry run: form filled, not submitted' : 'autoSubmit is off: form filled, not submitted')
     });
