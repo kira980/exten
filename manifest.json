@@ -20,6 +20,7 @@
     "https://gmail.googleapis.com/*"
   ],
   "optional_host_permissions": [
+    "https://app.cliniclicks.com/*",
     "https://*/*"
   ],
   "oauth2": {

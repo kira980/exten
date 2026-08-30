@@ -37,7 +37,26 @@
     <label class="row"><span>New patient URL</span><input type="text" id="newPatientUrl"></label>
     <label class="row"><span>Look patients up by</span><input type="text" id="lookupFields" placeholder="patientId, nationalId"></label>
     <p class="hint">Comma-separated, in order of preference. The first field the email actually contains is used as the CRM search key.</p>
-    <h2>Search selectors</h2>
+    <h2>Patient search</h2>
+    <label class="row"><span>Search mode</span>
+      <select id="searchMode">
+        <option value="api">API — call the CRM's own JSON search endpoint (recommended)</option>
+        <option value="dom">DOM — read a rendered results page</option>
+      </select></label>
+    <label class="row"><span>Search endpoint ({{term}})</span><input type="text" id="apiUrl"></label>
+    <label class="row"><span>Row: display field</span><input type="text" id="apiLabelField" placeholder="value"></label>
+    <label class="row"><span>Row: patient id field</span><input type="text" id="apiIdField" placeholder="PatientId"></label>
+    <label class="row"><span>Row: type field / value</span>
+      <span style="display:flex; gap:8px">
+        <input type="text" id="apiTypeField" placeholder="Type">
+        <input type="text" id="apiTypeValue" placeholder="Patient">
+      </span></label>
+    <div class="toolbar">
+      <input type="text" id="searchTerm" placeholder="ת.ז or patient id to look up" style="max-width:260px">
+      <button id="testSearch">Test patient search</button>
+    </div>
+
+    <h2>Search selectors (DOM mode only)</h2>
     <div id="searchSelectors"></div>
     <h2>Form field selectors</h2>
     <p class="hint">CSS selector per field. Leave a field blank to skip it.</p>

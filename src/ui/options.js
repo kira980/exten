@@ -63,6 +63,13 @@ async function load() {
   $('origin').value = settings.crm.origin;
   $('searchUrl').value = settings.crm.searchUrl;
   $('newPatientUrl').value = settings.crm.newPatientUrl;
+  const api = settings.crm.search.api ?? {};
+  $('searchMode').value = settings.crm.search.mode ?? 'api';
+  $('apiUrl').value = api.url ?? '';
+  $('apiLabelField').value = api.labelField ?? 'value';
+  $('apiIdField').value = api.idField ?? 'PatientId';
+  $('apiTypeField').value = api.typeField ?? 'Type';
+  $('apiTypeValue').value = api.typeValue ?? 'Patient';
   selectorRows($('searchSelectors'), SEARCH_KEYS, settings.crm.search);
   selectorRows($('formSelectors'), FORM_KEYS, settings.crm.form);
 
@@ -101,7 +108,17 @@ function collect() {
       newPatientUrl: $('newPatientUrl').value.trim(),
       autoSubmit: $('autoSubmit').checked,
       lookupFields: $('lookupFields').value.split(',').map((s) => s.trim()).filter(Boolean),
-      search: $('searchSelectors')._read(),
+      search: {
+        ...$('searchSelectors')._read(),
+        mode: $('searchMode').value,
+        api: {
+          url: $('apiUrl').value.trim(),
+          labelField: $('apiLabelField').value.trim() || 'value',
+          idField: $('apiIdField').value.trim() || 'PatientId',
+          typeField: $('apiTypeField').value.trim(),
+          typeValue: $('apiTypeValue').value.trim()
+        }
+      },
       form: $('formSelectors')._read()
     },
     parser: {
@@ -137,6 +154,19 @@ $('grant').addEventListener('click', async () => {
   if (!/^https?:\/\//.test(origin)) return banner('Enter the CRM origin first, e.g. https://crm.example.com', true);
   const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
   banner(granted ? `Access to ${origin} granted.` : 'Permission was declined.', !granted);
+});
+
+$('testSearch').addEventListener('click', async () => {
+  banner('Searching the CRM…');
+  try {
+    const res = await call('TEST_SEARCH', { term: $('searchTerm').value });
+    banner(res.found
+      ? `Found. CRM patient id ${res.patientId ?? '(none returned)'} — matched "${res.matchedText}".`
+      : `Not found — this patient would be created. ${res.reason ?? ''}`);
+    show(res);
+  } catch (err) {
+    banner(`Search test failed: ${err.message}`, true);
+  }
 });
 
 $('testGmail').addEventListener('click', async () => {

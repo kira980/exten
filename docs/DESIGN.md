@@ -73,9 +73,8 @@ the starting point.
 6. **Search the CRM by identifier.** `crm.lookupFields` lists the fields to try
    in order (`patientId`, then `nationalId`), and the first one the letter
    actually carried becomes the search key — Clalit letters identify the patient
-   only by ת.ז. An *exact* match (after stripping punctuation) counts as found;
-   a substring match would attach a treatment to the wrong patient, the worst
-   failure this tool can have. Found ⇒ `exists`, nothing is created.
+   only by ת.ז. See *Finding the patient* below for how a result is verified.
+   Found ⇒ `exists`, nothing is created.
 7. **Create.** Fill every mapped field, highlight what was typed, then either
    click submit (`autoSubmit` on, `dryRun` off) or stop at `needs_review` for a
    human to check and click.
@@ -132,6 +131,51 @@ An undetectable verdict is `unknown`, which is treated as **not approved** —
 the letter is flagged for a human rather than guessed at. Every job records the
 status and the exact line it matched on, so the status page can show *why* a
 letter was judged approved.
+
+## Finding the patient
+
+ClinicLicks has no public API, but its search bar is backed by a JSON typeahead
+endpoint that the extension can call from inside the CRM's own tab:
+
+```
+GET /{tenant}/manager/PatientDataForSearchBar/{clinicGuid}?searchBy=name&term=229007349
+
+[]                                                    -> no such patient
+[{"value":"<name> | <ת.ז> | <phone>",
+  "PatientId":"<crm internal id>","Type":"Patient"}]   -> candidate rows
+```
+
+This is much better than scraping a results page: no navigation, no selectors,
+and `[]` is an unambiguous "create this patient". Three details make it safe.
+
+**The fetch runs in the page, not in the worker.** The content script issues it
+with `credentials: 'same-origin'`, so the CRM's session cookie is sent as a
+first-party request. The service worker cannot do this — its origin is
+`chrome-extension://`, so a `SameSite=Lax` session cookie is dropped and the CRM
+answers with its login page instead of data.
+
+**A 200 with HTML is a failure, not an empty result.** A logged-out session
+redirects to a login page, which would otherwise parse as "no patient found" and
+silently create duplicates. Any response that starts with `<` is reported as an
+expired session.
+
+**A returned row is a candidate, never a confirmation.** The endpoint does a
+CONTAINS match over a display string concatenating name, ת.ז and phone — the
+observed data proves it, since `term=229007349` matched while the longer
+`term=22900734911` did not. So `229007349` also appears inside the id
+`1229007349` and inside the phone `0522900734`. `src/crm/match.js` therefore
+accepts a row only when the identifier equals a **whole numeric token** of the
+display string, and treats two exact matches as `ambiguous` — a duplicate in the
+CRM stops the job rather than picking one. That module is pure and carries 13
+tests, because attaching an approval to the wrong patient is the worst thing
+this tool can do.
+
+When a patient is found, the row's `PatientId` — the CRM's internal id — is kept
+on the job. That is the handle a future "add this approval to the existing
+patient" step needs.
+
+`crm.search.mode` switches between this (`api`) and the selector-based results
+page (`dom`) for a CRM with no such endpoint.
 
 ## Parsing strategy
 
@@ -212,7 +256,10 @@ inside a Google Workspace org avoids that — usually the right route for a clin
 
 ## Known limits
 
-- Selector-based automation breaks when the CRM's markup changes. **Test
+- The search endpoint is an internal, undocumented one: it can change without
+  notice. Failures are loud (non-JSON, wrong shape, HTTP error all stop the job),
+  never silent.
+- Selector-based form filling breaks when the CRM's markup changes. **Test
   selectors** in Options is the fast diagnosis; failures are loud, not silent.
 - The CRM tab must be logged in; a session timeout surfaces as a search or fill
   failure.

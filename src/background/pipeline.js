@@ -153,12 +153,26 @@ export async function processMessage(messageId, settingsArg) {
     const found = await crm.findPatient(identifier, settings.crm);
 
     if (found.found) {
-      await setStatus(messageId, STATUS.EXISTS, { lookupField, identifier, matchedText: found.matchedText, url: found.url });
+      // The CRM's own id — what a future "add this approval to the existing
+      // patient" step will need to address the record.
+      await upsertJob(messageId, { crmPatientId: found.patientId ?? null });
+      await setStatus(messageId, STATUS.EXISTS, {
+        lookupField,
+        identifier,
+        crmPatientId: found.patientId ?? null,
+        matchedText: found.matchedText,
+        reason: found.reason ?? null,
+        url: found.url
+      });
       await markProcessed(messageId, settings);
       return STATUS.EXISTS;
     }
 
-    await setStatus(messageId, STATUS.CREATING, { lookupField, identifier });
+    await setStatus(messageId, STATUS.CREATING, {
+      lookupField,
+      identifier,
+      reason: found.reason ?? 'Not found in the CRM.'
+    });
     const created = await crm.createPatient(parsed.record, settings.crm, { dryRun: settings.dryRun });
 
     if (created.submitted) {

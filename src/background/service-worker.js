@@ -104,6 +104,13 @@ const handlers = {
     return crm.pingCrm(config);
   },
 
+  /** Options page: run a real patient lookup against the CRM, read-only. */
+  async TEST_SEARCH({ term }) {
+    const { crm: config } = await getSettings();
+    if (!term?.trim()) throw new Error('Enter a patient id or ת.ז to search for.');
+    return crm.findPatient(term.trim(), config);
+  },
+
   async CHECK_CRM_PERMISSION() {
     const { crm: config } = await getSettings();
     return { granted: await crm.hasCrmPermission(config.origin) };

@@ -7,10 +7,13 @@
  * (a different CRM = a different selector config, not different code).
  */
 
+import { matchPatientRow, buildSearchUrl } from '../crm/match.js';
+
 export const MSG = {
   PING: 'CRM_PING',
   SEARCH: 'CRM_SEARCH',
-  CREATE: 'CRM_CREATE'
+  CREATE: 'CRM_CREATE',
+  FETCH: 'CRM_FETCH'
 };
 
 export class CrmError extends Error {
@@ -102,8 +105,44 @@ async function assertReachable(config) {
  */
 export async function findPatient(identifier, config) {
   await assertReachable(config);
+  return config.search?.mode === 'dom'
+    ? findPatientViaDom(identifier, config)
+    : findPatientViaApi(identifier, config);
+}
+
+/**
+ * Preferred path: hit the CRM's own search endpoint from inside its tab.
+ * No navigation, no selectors, and an empty array is an unambiguous
+ * "this patient does not exist".
+ */
+async function findPatientViaApi(identifier, config) {
+  const api = config.search?.api ?? {};
+  if (!api.url) {
+    throw new CrmError('No search endpoint configured. Set it in Options, or switch the search mode to "dom".', { stage: 'config' });
+  }
+  const url = buildSearchUrl(api.url, identifier);
   const tab = await findOrCreateTab(config.origin);
-  const url = config.searchUrl.replace('{{query}}', encodeURIComponent(identifier));
+  const res = await send(tab.id, { type: MSG.FETCH, url }, 20000);
+
+  const match = matchPatientRow(res.rows, identifier, api);
+  if (match.ambiguous) {
+    throw new CrmError(match.reason, { stage: 'search', detail: { url, candidates: match.candidates } });
+  }
+  return {
+    found: match.found,
+    patientId: match.patientId,
+    matchedText: match.row?.[api.labelField ?? 'value'] ?? null,
+    reason: match.reason,
+    candidates: match.candidates,
+    url,
+    tabId: tab.id
+  };
+}
+
+/** Fallback for CRMs with no JSON endpoint: read the results page. */
+async function findPatientViaDom(identifier, config) {
+  const tab = await findOrCreateTab(config.origin);
+  const url = buildSearchUrl(config.searchUrl, identifier);
   await navigate(tab.id, url);
   const res = await send(tab.id, { type: MSG.SEARCH, identifier, config });
   return { found: res.found, url, matchedText: res.matchedText ?? null, tabId: tab.id };

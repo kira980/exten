@@ -176,6 +176,53 @@
     return { ok: true, submitted: true, filled, unmapped, url: location.href };
   }
 
+  /**
+   * Same-origin JSON fetch from inside the CRM page.
+   *
+   * This runs in the page's own origin so the session cookie is sent as a
+   * first-party request. The background worker cannot do this: its origin is
+   * chrome-extension://, so a SameSite=Lax session cookie would be dropped and
+   * the CRM would answer with its login page.
+   *
+   * Deliberately dumb: it fetches and hands back rows. Deciding whether a row
+   * is the right patient happens in src/crm/match.js, which is unit tested.
+   */
+  async function fetchJson({ url }) {
+    let res;
+    try {
+      res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+      });
+    } catch (err) {
+      return { ok: false, stage: 'search', error: `Request to the CRM failed: ${err.message}` };
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, stage: 'session', error: `The CRM returned ${res.status} — the session is no longer signed in. Log in to the CRM tab and retry.` };
+    }
+    if (!res.ok) {
+      return { ok: false, stage: 'search', error: `The CRM search endpoint returned ${res.status}.` };
+    }
+
+    const text = await res.text();
+    // A login redirect answers 200 with HTML, which would otherwise look like
+    // "no results" and silently create duplicate patients.
+    if (/^\s*</.test(text)) {
+      return {
+        ok: false,
+        stage: 'session',
+        error: 'The search endpoint returned HTML instead of JSON — the CRM session has probably expired. Log in to the CRM tab and retry.',
+        detail: { snippet: text.slice(0, 200) }
+      };
+    }
+    try {
+      return { ok: true, rows: JSON.parse(text), url };
+    } catch (err) {
+      return { ok: false, stage: 'search', error: `The CRM search response was not JSON: ${err.message}`, detail: { snippet: text.slice(0, 200) } };
+    }
+  }
+
   function ping({ config }) {
     const form = config.form ?? {};
     const probe = (selector) => (selector ? { selector, present: !!document.querySelector(selector) } : null);
@@ -196,6 +243,7 @@
       try {
         switch (msg?.type) {
           case 'CRM_PING': return ping(msg);
+          case 'CRM_FETCH': return await fetchJson(msg);
           case 'CRM_SEARCH': return await searchPatient(msg);
           case 'CRM_CREATE': return await createPatient(msg);
           default: return { ok: false, error: `Unknown message ${msg?.type}` };

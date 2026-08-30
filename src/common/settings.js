@@ -61,24 +61,50 @@ export const DEFAULT_SETTINGS = {
   },
 
   crm: /** @type {CrmAdapterConfig} */ ({
-    origin: 'https://crm.example.com',
-    searchUrl: 'https://crm.example.com/patients?q={{query}}',
-    newPatientUrl: 'https://crm.example.com/patients/new',
+    // Defaults target ClinicLicks. The tenant slug ("albtof") and the clinic
+    // GUID are per-clinic — change both for a different clinic.
+    origin: 'https://app.cliniclicks.com',
+
     /**
      * Which parsed field identifies the patient, in order of preference.
      * Clalit-style letters carry only a ת.ז, so nationalId is the fallback.
      */
     lookupFields: ['patientId', 'nationalId'],
+
     search: {
-      // If the search URL already carries the query, leave input/submit blank.
+      /**
+       * 'api' calls the CRM's own JSON search endpoint from inside its tab —
+       * fast, selector-free, and an empty array is a reliable "not found".
+       * 'dom' falls back to reading a rendered results page.
+       */
+      mode: 'api',
+
+      api: {
+        url: 'https://app.cliniclicks.com/albtof/manager/PatientDataForSearchBar/0e346566-2af2-4e05-ac4b-b49600ec8d73?searchBy=name&term={{term}}',
+        /** Row keys in the endpoint's response. */
+        labelField: 'value',      // "name | national id | phone"
+        idField: 'PatientId',     // the CRM's internal id, kept on the job
+        typeField: 'Type',
+        typeValue: 'Patient'
+      },
+
+      // Used only when mode is 'dom'.
       inputSelector: 'input[name="q"]',
       submitSelector: 'button[type="submit"]',
       resultRowSelector: 'table.patients tbody tr',
       resultIdSelector: 'td.patient-id',
       noResultsSelector: '.empty-state'
     },
+
+    /** Only used in 'dom' mode; the API mode needs no results page. */
+    searchUrl: 'https://app.cliniclicks.com/albtof/manager/patients?term={{term}}',
+
+    // TODO: replace with the real ClinicLicks new-patient form URL and its
+    // field selectors — see docs/DESIGN.md#clinicLicks.
+    newPatientUrl: 'https://app.cliniclicks.com/albtof/manager/patients/new',
     form: {
       patientId: '#patient_id',
+      nationalId: '#national_id',
       firstName: '#first_name',
       lastName: '#last_name',
       dateOfBirth: '#dob',

@@ -3,7 +3,11 @@
 Chrome extension (MV3) that reads treatment-approval emails from Gmail, parses the
 patient details out of the message text, looks the patient up in a CRM **by
 patient id or national id**, and creates them by filling the CRM's own web form
-when they are missing — for CRMs with no API.
+when they are missing — for CRMs with no public API.
+
+Targets **ClinicLicks**: patient lookup calls the CRM's own JSON search endpoint
+from inside its tab (session cookie included), so an empty response is a
+reliable "create this patient".
 
 Parses English, Hebrew and Arabic letters. From a Clalit
 (שרותי בריאות כללית) approval it pulls the name, the ת.ז, the treatment and its
@@ -31,8 +35,10 @@ src/
       parse.js            labels, aligned tables, approve/deny verdict
     rules.js            label aliases (en/he/ar) + verdict phrases
     normalize.js        dates, RTL digits, phones, ת.ז check digit
+  crm/
+    match.js            PURE: verifies a search hit is really this patient
   content/
-    crm-content.js      runs in the CRM tab: search, fill, submit
+    crm-content.js      runs in the CRM tab: same-origin fetch, fill, submit
   common/
     settings.js         schema + defaults + sender allowlist logic
     jobs.js             per-email job store
@@ -40,6 +46,7 @@ src/
     popup / status / options
 tests/
   parse.test.mjs        27 tests over tests/fixtures/* (incl. a Clalit letter)
+  match.test.mjs        13 tests on CRM search-result verification
 ```
 
 ## Getting started
@@ -59,8 +66,11 @@ unpacked** → this folder. Set up OAuth and the CRM selectors by following
 | `manifest.json` → `oauth2.client_id` | Your Google Cloud OAuth **Chrome Extension** client id |
 | Options → Gmail | The approval sender(s) and any extra search terms |
 | Options → CRM | Origin, search URL, new-patient URL, the lookup field order, and one CSS selector per field |
+| Options → CRM search endpoint | The tenant slug and clinic GUID, if not `albtof` |
 | `src/parser/rules.js` (or Options → label aliases) | Any labels your senders use that aren't covered |
 | `tests/fixtures/` | Real (de-identified) approval emails, so the parser is tested against your actual layouts |
 
-The default selectors point at `crm.example.com` and will match nothing — that is
-intentional; **Test selectors** in Options tells you exactly which ones are wrong.
+Patient **search** works against the real ClinicLicks endpoint out of the box —
+verify it with **Test patient search** in Options. Patient **creation** does not
+yet: the new-patient form URL and its field selectors are still placeholders, so
+a create attempt fails loudly until you fill them in.
