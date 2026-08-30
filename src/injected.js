@@ -205,6 +205,51 @@
     } catch (_) {}
   }, true);
 
+  // ---- WebSocket / SSE (SignalR-style CRMs push search over a socket) -----
+  const isHeartbeat = (t) => typeof t === 'string' && (t.length < 24 || /^\{"type":6\}/.test(t));
+
+  const OrigWS = window.WebSocket;
+  if (OrigWS) {
+    class RecordingWebSocket extends OrigWS {
+      constructor(url, protocols) {
+        protocols === undefined ? super(url) : super(url, protocols);
+        this.addEventListener('message', (ev) => {
+          if (!recording) return;
+          const data = typeof ev.data === 'string' ? ev.data : `[${ev.data && ev.data.constructor ? ev.data.constructor.name : 'binary'}]`;
+          if (isHeartbeat(data)) return;
+          const e = base('ws-recv', 'WS', url);
+          finish(e, { responseBody: clip(data) });
+        });
+      }
+      send(data) {
+        if (recording) {
+          const text = typeof data === 'string' ? data : `[${data && data.constructor ? data.constructor.name : 'binary'}]`;
+          if (!isHeartbeat(text)) {
+            const e = base('ws-send', 'WS', this.url);
+            finish(e, { requestBody: clip(text) });
+          }
+        }
+        return super.send(data);
+      }
+    }
+    window.WebSocket = RecordingWebSocket;
+  }
+
+  const OrigES = window.EventSource;
+  if (OrigES) {
+    class RecordingEventSource extends OrigES {
+      constructor(url, config) {
+        config === undefined ? super(url) : super(url, config);
+        this.addEventListener('message', (ev) => {
+          if (!recording || isHeartbeat(ev.data)) return;
+          const e = base('sse', 'SSE', url);
+          finish(e, { responseBody: clip(String(ev.data)) });
+        });
+      }
+    }
+    window.EventSource = RecordingEventSource;
+  }
+
   // ---- recipe replay, run inside the page so the session cookies apply ----
   const getPath = (obj, path) =>
     String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);

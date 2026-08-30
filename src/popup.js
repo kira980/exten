@@ -27,6 +27,8 @@ function redactBody(text) {
   }
 }
 
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
 function render(entries) {
   $('count').textContent = entries.length;
   const list = $('list');
@@ -36,14 +38,35 @@ function render(entries) {
     div.className = 'item';
     const status = e.status ? String(e.status) : '---';
     let path = e.url;
-    try { path = new URL(e.url).pathname + (new URL(e.url).search || ''); } catch (_) {}
-    div.innerHTML = `<span class="m">${e.method}</span> <span class="s${status[0]}">${status}</span> ${path.slice(0, 60)}`;
-    div.title = `${e.label ? '[' + e.label + '] ' : ''}${e.url}`;
+    try { const u = new URL(e.url); path = u.pathname + (u.search || ''); } catch (_) {}
+
+    const head = document.createElement('div');
+    head.className = 'head';
+    head.innerHTML = `<span class="m">${esc(e.method)}</span> <span class="s${status[0]}">${status}</span> <span class="p">${esc(path)}</span>`;
+    head.title = 'Click for the full request';
+    div.appendChild(head);
+
+    // Full URL and bodies on demand: a truncated path in this list is the
+    // single easiest way to misread a capture.
+    const detail = document.createElement('pre');
+    detail.className = 'detail';
+    detail.hidden = true;
+    detail.textContent = [
+      e.label ? `label: ${e.label}` : null,
+      `url: ${e.url}`,
+      e.requestBody ? `request body:\n${e.requestBody.slice(0, 4000)}` : null,
+      e.responseBody ? `response body:\n${e.responseBody.slice(0, 4000)}` : null
+    ].filter(Boolean).join('\n');
+    div.appendChild(detail);
+
+    head.addEventListener('click', () => { detail.hidden = !detail.hidden; });
     list.appendChild(div);
   }
 }
 
 async function refresh() {
+  // Don't yank an entry out from under someone reading it.
+  if (document.querySelector('.detail:not([hidden])')) return;
   const { entries } = await chrome.runtime.sendMessage({ type: 'GET_ENTRIES' });
   render(entries || []);
 }

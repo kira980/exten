@@ -30,8 +30,8 @@ contain real patient data and session tokens: they are ignored by
 2. **Load unpacked** → select this repository folder.
 3. Pin "CRM Traffic Recorder" to the toolbar.
 
-It hooks `fetch`, `XMLHttpRequest` and form submits at `document_start` in the
-page's own JS context, so it sees the payload before it is encrypted and the
+It hooks `fetch`, `XMLHttpRequest`, form submits, WebSocket frames and
+server-sent events at `document_start` in the page's own JS context, so it sees the payload before it is encrypted and the
 response after it is decrypted. It never sends anything anywhere — everything
 stays in `chrome.storage.local` until you export it.
 
@@ -53,6 +53,11 @@ beats `John Smith`.
    your machine.
 
 Save the file into `captures/`.
+
+Click any row in the captured list to expand it — the list truncates long paths
+to fit, so the full URL and the request/response bodies live in that detail
+panel. If a URL looks like it has no search text in it, expand it before
+concluding that; a trailing query string is the usual answer.
 
 ## 3. Analyse it
 

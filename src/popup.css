@@ -11,7 +11,11 @@ textarea { font-family: ui-monospace, monospace; font-size: 11px; }
 .count { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #666; }
 .hdr { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 4px 0; }
 .list { max-height: 200px; overflow: auto; border: 1px solid #e5e5e5; border-radius: 6px; background: #fff; }
-.item { padding: 4px 6px; border-bottom: 1px solid #f0f0f0; font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item { border-bottom: 1px solid #f0f0f0; font-family: ui-monospace, monospace; font-size: 11px; }
+.item .head { padding: 4px 6px; cursor: pointer; display: flex; gap: 6px; }
+.item .head:hover { background: #f6f8fa; }
+.item .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail { margin: 0; padding: 6px; background: #f6f8fa; border-top: 1px solid #eee; font-size: 10px; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; }
 .item .m { font-weight: 600; }
 .item .s2 { color: #1a7f37; } .item .s4, .item .s5 { color: #b42318; }
 .result { max-height: 160px; overflow: auto; background: #fff; border: 1px solid #e5e5e5; border-radius: 6px; padding: 6px; font-size: 11px; white-space: pre-wrap; }
