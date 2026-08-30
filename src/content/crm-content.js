@@ -78,23 +78,35 @@
   function fillForm(record, form) {
     const filled = [];
     const unmapped = [];
+    const truncated = [];
+
     for (const [field, selector] of Object.entries(form)) {
       if (CONTROL_KEYS.has(field) || !selector) continue;
-      const value = record[field];
-      if (value === null || value === undefined || value === '') continue;
+      const raw = record[field];
+      if (raw === null || raw === undefined || raw === '') continue;
 
       const el = document.querySelector(selector);
       if (!el) { unmapped.push({ field, selector, reason: 'selector matched nothing' }); continue; }
       if (el.disabled || el.readOnly) { unmapped.push({ field, selector, reason: 'field is read-only' }); continue; }
 
+      // The CRM enforces maxlength, so a long value would be silently clipped
+      // on submit. Clip it here instead and say so — a half-written family
+      // name in a patient record is worth a warning.
+      let value = String(raw);
+      const max = Number(el.getAttribute('maxlength') ?? 0);
+      if (max > 0 && value.length > max) {
+        truncated.push({ field, selector, max, original: value });
+        value = value.slice(0, max);
+      }
+
       if (setValue(el, value)) {
         el.style.outline = HILITE; // show the operator exactly what we typed
-        filled.push({ field, selector, value: String(value) });
+        filled.push({ field, selector, value });
       } else {
         unmapped.push({ field, selector, reason: `no option matching "${value}"` });
       }
     }
-    return { filled, unmapped };
+    return { filled, unmapped, truncated };
   }
 
   async function searchPatient({ identifier, config }) {
@@ -136,7 +148,7 @@
 
   async function createPatient({ record, config, submit }) {
     const form = config.form ?? {};
-    const { filled, unmapped } = fillForm(record, form);
+    const { filled, unmapped, truncated } = fillForm(record, form);
 
     if (!filled.length) {
       return {
@@ -147,12 +159,25 @@
       };
     }
     if (!submit) {
-      return { ok: true, submitted: false, filled, unmapped, url: location.href };
+      return { ok: true, submitted: false, filled, unmapped, truncated, url: location.href };
     }
 
-    const btn = form.submitSelector && document.querySelector(form.submitSelector);
+    // No Save button configured: fill and hand over rather than fail.
+    if (!form.submitSelector) {
+      return {
+        ok: true,
+        submitted: false,
+        filled,
+        unmapped,
+        truncated,
+        needsHuman: 'No submit selector is configured, so the form was filled but not saved.',
+        url: location.href
+      };
+    }
+
+    const btn = document.querySelector(form.submitSelector);
     if (!btn) {
-      return { ok: false, stage: 'submit', error: `Submit button not found: ${form.submitSelector}`, detail: { filled, unmapped } };
+      return { ok: false, stage: 'submit', error: `Submit button not found: ${form.submitSelector}`, detail: { filled, unmapped, truncated } };
     }
     btn.click();
 
@@ -170,10 +195,10 @@
         ok: false,
         stage: 'submit',
         error: `CRM rejected the form: ${outcome.el.textContent.trim().slice(0, 300)}`,
-        detail: { filled, unmapped, url: location.href }
+        detail: { filled, unmapped, truncated, url: location.href }
       };
     }
-    return { ok: true, submitted: true, filled, unmapped, url: location.href };
+    return { ok: true, submitted: true, filled, unmapped, truncated, url: location.href };
   }
 
   /**

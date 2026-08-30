@@ -257,3 +257,24 @@ test('English fixtures still parse after the Hebrew additions', () => {
   assert.equal(r.record.treatmentCode, 'D3330');
   assert.equal(r.approved, true);
 });
+
+test('a single-token name warns that no family name exists', () => {
+  const r = parseApprovalEmail({ text: 'שם: xxxx\nאושרה הפעולה\n' });
+  assert.equal(r.record.firstName, 'xxxx');
+  assert.equal(r.record.lastName, null);
+  assert.match(r.warnings.join(' '), /no family name could be derived/);
+});
+
+test('a three-part name reports how it was split', () => {
+  const r = parseApprovalEmail({ text: 'שם: אחמד מוחמד חוש\nאושרה הפעולה\n' });
+  assert.equal(r.record.firstName, 'אחמד מוחמד');
+  assert.equal(r.record.lastName, 'חוש');
+  assert.match(r.warnings.join(' '), /check that is right before saving/);
+});
+
+test('a two-part name splits without a warning', () => {
+  const r = parseApprovalEmail({ text: 'שם: אבי כהן\nאושרה הפעולה\n' });
+  assert.equal(r.record.firstName, 'אבי');
+  assert.equal(r.record.lastName, 'כהן');
+  assert.equal(r.warnings.length, 0);
+});

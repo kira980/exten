@@ -7,7 +7,7 @@
  * (a different CRM = a different selector config, not different code).
  */
 
-import { matchPatientRow, buildSearchUrl } from '../crm/match.js';
+import { matchPatientRow, buildSearchUrl, buildSearchAttempts } from '../crm/match.js';
 
 export const MSG = {
   PING: 'CRM_PING',
@@ -120,21 +120,51 @@ async function findPatientViaApi(identifier, config) {
   if (!api.url) {
     throw new CrmError('No search endpoint configured. Set it in Options, or switch the search mode to "dom".', { stage: 'config' });
   }
-  const url = buildSearchUrl(api.url, identifier);
-  const tab = await findOrCreateTab(config.origin);
-  const res = await send(tab.id, { type: MSG.FETCH, url }, 20000);
 
-  const match = matchPatientRow(res.rows, identifier, api);
-  if (match.ambiguous) {
-    throw new CrmError(match.reason, { stage: 'search', detail: { url, candidates: match.candidates } });
+  const tab = await findOrCreateTab(config.origin);
+  const attempts = buildSearchAttempts(identifier, api);
+  const tried = [];
+
+  // Every lookup must come back empty before we conclude the patient is
+  // missing: a wrong `searchBy`, or an id printed with punctuation the CRM
+  // does not store, would otherwise create a duplicate patient.
+  for (const attempt of attempts) {
+    const res = await send(tab.id, { type: MSG.FETCH, url: attempt.url }, 20000);
+    const match = matchPatientRow(res.rows, identifier, api);
+    tried.push({
+      searchBy: attempt.searchBy,
+      term: attempt.term,
+      rows: Array.isArray(res.rows) ? res.rows.length : 0
+    });
+
+    if (match.ambiguous) {
+      throw new CrmError(match.reason, { stage: 'search', detail: { url: attempt.url, candidates: match.candidates } });
+    }
+    if (match.found) {
+      return {
+        found: true,
+        patientId: match.patientId,
+        matchedText: match.row?.[api.labelField ?? 'value'] ?? null,
+        matchedVariant: match.matchedVariant ?? null,
+        warning: match.warning ?? null,
+        reason: match.reason,
+        candidates: match.candidates,
+        attempts: tried,
+        url: attempt.url,
+        tabId: tab.id
+      };
+    }
   }
+
   return {
-    found: match.found,
-    patientId: match.patientId,
-    matchedText: match.row?.[api.labelField ?? 'value'] ?? null,
-    reason: match.reason,
-    candidates: match.candidates,
-    url,
+    found: false,
+    patientId: null,
+    matchedText: null,
+    warning: null,
+    reason: `Not found after ${tried.length} lookup(s): ${tried.map((t) => `${t.searchBy ?? 'default'}=${t.term} (${t.rows} row(s))`).join(', ')}.`,
+    candidates: 0,
+    attempts: tried,
+    url: attempts.at(-1)?.url ?? null,
     tabId: tab.id
   };
 }
@@ -167,6 +197,8 @@ export async function createPatient(record, config, { dryRun = false } = {}) {
     submitted: Boolean(res.submitted),
     filled: res.filled ?? [],
     unmapped: res.unmapped ?? [],
+    truncated: res.truncated ?? [],
+    needsHuman: res.needsHuman ?? null,
     tabId: tab.id,
     resultUrl: res.url ?? null
   };

@@ -292,6 +292,17 @@ function buildResult(hits, { body, required, dateHint, email, services = [] }) {
     services
   };
 
+  // The CRM's "שם משפחה" is a required field, but approval letters print one
+  // combined name. Say what was inferred rather than let it fail on submit.
+  if (fullName && !hits.lastName) {
+    const tokens = cleanValue(fullName).split(' ').filter(Boolean);
+    if (tokens.length === 1) {
+      warnings.push(`"${fullName}" is a single name, so no family name could be derived — the CRM requires one.`);
+    } else if (tokens.length > 2) {
+      warnings.push(`Split "${fullName}" into first "${record.firstName}" and family "${record.lastName}" — check that is right before saving.`);
+    }
+  }
+
   if (record.nationalId) {
     record.nationalId = normalizeNationalId(record.nationalId);
     if (isValidIsraeliId(record.nationalId) === false) {

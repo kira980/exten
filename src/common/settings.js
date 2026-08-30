@@ -80,7 +80,14 @@ export const DEFAULT_SETTINGS = {
       mode: 'api',
 
       api: {
-        url: 'https://app.cliniclicks.com/albtof/manager/PatientDataForSearchBar/0e346566-2af2-4e05-ac4b-b49600ec8d73?searchBy=name&term={{term}}',
+        url: 'https://app.cliniclicks.com/albtof/manager/PatientDataForSearchBar/0e346566-2af2-4e05-ac4b-b49600ec8d73?searchBy={{searchBy}}&term={{term}}',
+        /**
+         * Tried in order; every one must come back empty before a patient is
+         * treated as missing. `id` is the precise lookup, `name` is the
+         * proven-working fallback (its display string carries the ת.ז too).
+         */
+        searchBy: ['id', 'name'],
+        maxAttempts: 6,
         /** Row keys in the endpoint's response. */
         labelField: 'value',      // "name | national id | phone"
         idField: 'PatientId',     // the CRM's internal id, kept on the job
@@ -99,28 +106,33 @@ export const DEFAULT_SETTINGS = {
     /** Only used in 'dom' mode; the API mode needs no results page. */
     searchUrl: 'https://app.cliniclicks.com/albtof/manager/patients?term={{term}}',
 
-    // TODO: replace with the real ClinicLicks new-patient form URL and its
-    // field selectors — see docs/DESIGN.md#clinicLicks.
-    newPatientUrl: 'https://app.cliniclicks.com/albtof/manager/patients/new',
+    // Note the path: patient creation lives under /patient/new/, not /manager/.
+    newPatientUrl: 'https://app.cliniclicks.com/albtof/patient/new/0e346566-2af2-4e05-ac4b-b49600ec8d73',
+
+    /**
+     * Only the four fields the clinic asked for are mapped. The rest of the
+     * ClinicLicks form is deliberately left alone; add a selector here to
+     * start filling one. Available but unmapped:
+     *   #Patient_Cellular   טלפון נייד (runs a phoneDigits() plugin)
+     *   #Patient_BirthDate  תאריך לידה (Kendo picker, wants dd/mm/yyyy)
+     *   #Patient_Gender     מגדר (select: 0=זכר, 1=נקבה, 99=אחר)
+     *   #Patient_Hmo        קופ"ח (jQuery autocomplete; 'כללית' for Clalit)
+     * #Patient_EntryDate (תאריך רישום) is required but pre-filled with today,
+     * so it is left untouched.
+     */
     form: {
-      patientId: '#patient_id',
-      nationalId: '#national_id',
-      firstName: '#first_name',
-      lastName: '#last_name',
-      dateOfBirth: '#dob',
-      gender: 'select#gender',
-      phone: '#phone',
-      email: '#email',
-      insurer: 'select#insurer',
-      policyNumber: '#policy_number',
-      approvalNumber: '#approval_number',
-      treatment: '#treatment',
-      treatmentCode: '#treatment_code',
-      sessionsApproved: '#sessions_approved',
-      notes: 'textarea#notes',
-      submitSelector: 'button[type="submit"]',
-      successSelector: '.flash-success, .alert-success',
-      errorSelector: '.flash-error, .alert-danger, .field_with_errors'
+      firstName: '#Patient_FirstName',      // שם פרטי       (required, max 30)
+      lastName: '#Patient_LastName',        // שם משפחה      (required, max 25)
+      nationalId: '#Patient_TeudatZehut',   // ת.ז/מספר מזהה (max 50)
+      phone: '#Patient_Phone',              // טלפון מטופל/ת (max 20)
+
+      // The Save button sits outside the captured form fragment, so it is not
+      // configured: the extension fills the form and stops for a human. Fill
+      // this in to enable autoSubmit.
+      submitSelector: '',
+      successSelector: '',
+      // ASP.NET MVC unobtrusive validation marks failures with these.
+      errorSelector: '.input-validation-error, .field-validation-error'
     },
     autoSubmit: false
   }),

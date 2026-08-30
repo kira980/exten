@@ -155,15 +155,22 @@ export async function processMessage(messageId, settingsArg) {
     if (found.found) {
       // The CRM's own id — what a future "add this approval to the existing
       // patient" step will need to address the record.
-      await upsertJob(messageId, { crmPatientId: found.patientId ?? null });
+      await upsertJob(messageId, {
+        crmPatientId: found.patientId ?? null,
+        crmWarning: found.warning ?? null
+      });
       await setStatus(messageId, STATUS.EXISTS, {
         lookupField,
         identifier,
         crmPatientId: found.patientId ?? null,
         matchedText: found.matchedText,
+        matchedVariant: found.matchedVariant ?? null,
+        warning: found.warning ?? null,
+        attempts: found.attempts ?? null,
         reason: found.reason ?? null,
         url: found.url
       });
+      if (found.warning) await notify('Check this patient match', found.warning);
       await markProcessed(messageId, settings);
       return STATUS.EXISTS;
     }
@@ -171,12 +178,18 @@ export async function processMessage(messageId, settingsArg) {
     await setStatus(messageId, STATUS.CREATING, {
       lookupField,
       identifier,
+      attempts: found.attempts ?? null,
       reason: found.reason ?? 'Not found in the CRM.'
     });
     const created = await crm.createPatient(parsed.record, settings.crm, { dryRun: settings.dryRun });
 
     if (created.submitted) {
-      await setStatus(messageId, STATUS.CREATED, { identifier, filled: created.filled, unmapped: created.unmapped });
+      await setStatus(messageId, STATUS.CREATED, {
+        identifier,
+        filled: created.filled,
+        unmapped: created.unmapped,
+        truncated: created.truncated
+      });
       await markProcessed(messageId, settings);
       if (settings.notifications.onSuccess) {
         await notify('Patient created', sessionLine(parsed.record, identifier));
@@ -189,8 +202,15 @@ export async function processMessage(messageId, settingsArg) {
       identifier,
       filled: created.filled,
       unmapped: created.unmapped,
-      reason: settings.dryRun ? 'Dry run: form filled, not submitted' : 'autoSubmit is off: form filled, not submitted'
+      truncated: created.truncated,
+      reason: created.needsHuman
+        ?? (settings.dryRun ? 'Dry run: form filled, not submitted' : 'autoSubmit is off: form filled, not submitted')
     });
+    if (created.truncated?.length) {
+      await addStep(messageId, 'truncated', {
+        fields: created.truncated.map((t) => `${t.field} clipped to ${t.max} chars`)
+      });
+    }
     await notify('Patient form ready for review', `${sessionLine(parsed.record, identifier)} — check the CRM tab and submit.`);
     return STATUS.NEEDS_REVIEW;
   } catch (err) {

@@ -45,8 +45,8 @@ src/
   ui/
     popup / status / options
 tests/
-  parse.test.mjs        27 tests over tests/fixtures/* (incl. a Clalit letter)
-  match.test.mjs        13 tests on CRM search-result verification
+  parse.test.mjs        30 tests over tests/fixtures/* (incl. a Clalit letter)
+  match.test.mjs        18 tests on CRM search-result verification
 ```
 
 ## Getting started
@@ -70,7 +70,11 @@ unpacked** → this folder. Set up OAuth and the CRM selectors by following
 | `src/parser/rules.js` (or Options → label aliases) | Any labels your senders use that aren't covered |
 | `tests/fixtures/` | Real (de-identified) approval emails, so the parser is tested against your actual layouts |
 
-Patient **search** works against the real ClinicLicks endpoint out of the box —
-verify it with **Test patient search** in Options. Patient **creation** does not
-yet: the new-patient form URL and its field selectors are still placeholders, so
-a create attempt fails loudly until you fill them in.
+Search and creation are both wired to the real ClinicLicks system (`albtof`
+tenant). Verify search with **Test patient search** in Options, and the form
+with **Test selectors** on an open `/patient/new/` page.
+
+Four fields are filled — שם פרטי, שם משפחה, ת.ז/מספר מזהה, טלפון מטופל/ת — and
+nothing else on the form is touched. The Save button is not configured, so the
+extension fills the form and stops for a human; see
+[docs/DESIGN.md#clinicLicks](docs/DESIGN.md#clinicLicks) to enable auto-submit.

@@ -159,6 +159,14 @@ redirects to a login page, which would otherwise parse as "no patient found" and
 silently create duplicates. Any response that starts with `<` is reported as an
 expired session.
 
+**Every lookup must miss before a patient counts as missing.** A create is
+triggered by *no results*, so a single failed lookup is the one thing that can
+produce a duplicate patient. Each identifier is therefore searched in three
+forms — as printed (`123456789-1`), digits only (`1234567891`), and the first 9
+digits, the length of an Israeli ת.ז — across both `searchBy=id` and
+`searchBy=name`, and every one of them must come back empty. A match found on
+the shortened form is reported as a warning for a human to confirm.
+
 **A returned row is a candidate, never a confirmation.** The endpoint does a
 CONTAINS match over a display string concatenating name, ת.ז and phone — the
 observed data proves it, since `term=229007349` matched while the longer
@@ -263,6 +271,10 @@ inside a Google Workspace org avoids that — usually the right route for a clin
   selectors** in Options is the fast diagnosis; failures are loud, not silent.
 - The CRM tab must be logged in; a session timeout surfaces as a search or fill
   failure.
+- The `-1` suffix on the printed ת.ז is not understood: it is searched for as
+  printed, as bare digits, and truncated to 9. If it turns out to encode
+  something specific (a family member index, a check digit), the variant list in
+  `identifierVariants` should be narrowed to match.
 - Patient matching is by a single identifier (patient id, else national id).
   Matching on name+DOB is a natural next step but needs a de-duplication policy
   first.

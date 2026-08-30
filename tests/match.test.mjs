@@ -99,3 +99,43 @@ test('the search URL template is substituted and encoded', () => {
   );
   assert.equal(buildSearchUrl('/s?q={{term}}', 'אבי כהן'), '/s?q=%D7%90%D7%91%D7%99%20%D7%9B%D7%94%D7%9F');
 });
+
+test('an id printed with punctuation is searched in several forms', async () => {
+  const { identifierVariants } = await import('../src/crm/match.js');
+  const variants = identifierVariants('123456789-1');
+  assert.deepEqual(variants.map((v) => v.term), ['123456789-1', '1234567891', '123456789']);
+});
+
+test('every searchBy is tried before a patient counts as missing', async () => {
+  const { buildSearchAttempts } = await import('../src/crm/match.js');
+  const api = { url: '/s?searchBy={{searchBy}}&term={{term}}', searchBy: ['id', 'name'] };
+  const attempts = buildSearchAttempts('229007349', api);
+  assert.deepEqual(attempts.map((a) => `${a.searchBy}=${a.term}`), ['id=229007349', 'name=229007349']);
+});
+
+test('the attempt list is capped so a run cannot hammer the CRM', async () => {
+  const { buildSearchAttempts } = await import('../src/crm/match.js');
+  const api = { url: '/s?searchBy={{searchBy}}&term={{term}}', searchBy: ['id', 'name'], maxAttempts: 2 };
+  assert.equal(buildSearchAttempts('123456789-1', api).length, 2);
+});
+
+test('a match on the shortened id is flagged for confirmation', async () => {
+  const { matchPatientRow } = await import('../src/crm/match.js');
+  const m = matchPatientRow(
+    [{ value: 'אבי כהן 123456789 0521234567', PatientId: 'g1', Type: 'Patient' }],
+    '123456789-1'
+  );
+  assert.equal(m.found, true);
+  assert.equal(m.matchedKind, 'israeliId');
+  assert.match(m.warning, /first 9 digits/);
+});
+
+test('an exact match on the printed id carries no warning', async () => {
+  const { matchPatientRow } = await import('../src/crm/match.js');
+  const m = matchPatientRow(
+    [{ value: 'אבי כהן 1234567891 0521234567', PatientId: 'g1', Type: 'Patient' }],
+    '123456789-1'
+  );
+  assert.equal(m.found, true);
+  assert.equal(m.warning, null);
+});
