@@ -97,14 +97,14 @@
     return { filled, unmapped };
   }
 
-  async function searchPatient({ patientId, config }) {
+  async function searchPatient({ identifier, config }) {
     const s = config.search ?? {};
     // If searchUrl carried the query the results are already on screen;
     // otherwise type into the CRM's own search box.
     if (s.inputSelector && !config.searchUrl?.includes('{{query}}')) {
       const input = document.querySelector(s.inputSelector);
       if (!input) return { ok: false, stage: 'search', error: `Search box not found: ${s.inputSelector}` };
-      setValue(input, patientId);
+      setValue(input, identifier);
       const btn = s.submitSelector && document.querySelector(s.submitSelector);
       if (btn) btn.click();
       else input.form?.requestSubmit?.();
@@ -121,12 +121,12 @@
     }
 
     const rows = s.resultRowSelector ? [...document.querySelectorAll(s.resultRowSelector)] : [];
-    const target = loose(patientId);
+    const target = loose(identifier);
     for (const row of rows) {
       const cell = s.resultIdSelector ? row.querySelector(s.resultIdSelector) : row;
       const text = loose(cell?.textContent ?? '');
-      // Require an exact id match: a substring hit would attach a treatment
-      // to the wrong patient, which is the worst failure this tool can have.
+      // Require an exact match: a substring hit would attach a treatment to
+      // the wrong patient, which is the worst failure this tool can have.
       if (text === target) {
         return { ok: true, found: true, matchedText: (cell?.textContent ?? '').trim(), url: location.href };
       }

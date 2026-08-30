@@ -39,7 +39,9 @@ export const CANONICAL_FIELDS = [
   'approvalDate',
   'validUntil',
   'physician',
-  'notes'
+  'notes',
+  'sessionsApproved',
+  'letterDate'
 ];
 
 export const DEFAULT_SETTINGS = {
@@ -62,6 +64,11 @@ export const DEFAULT_SETTINGS = {
     origin: 'https://crm.example.com',
     searchUrl: 'https://crm.example.com/patients?q={{query}}',
     newPatientUrl: 'https://crm.example.com/patients/new',
+    /**
+     * Which parsed field identifies the patient, in order of preference.
+     * Clalit-style letters carry only a ת.ז, so nationalId is the fallback.
+     */
+    lookupFields: ['patientId', 'nationalId'],
     search: {
       // If the search URL already carries the query, leave input/submit blank.
       inputSelector: 'input[name="q"]',
@@ -82,6 +89,8 @@ export const DEFAULT_SETTINGS = {
       policyNumber: '#policy_number',
       approvalNumber: '#approval_number',
       treatment: '#treatment',
+      treatmentCode: '#treatment_code',
+      sessionsApproved: '#sessions_approved',
       notes: 'textarea#notes',
       submitSelector: 'button[type="submit"]',
       successSelector: '.flash-success, .alert-success',
@@ -93,8 +102,12 @@ export const DEFAULT_SETTINGS = {
   parser: {
     /** Extra label aliases merged over the built-in rules. */
     labelOverrides: /** @type {Record<string,string[]>} */ ({}),
-    /** A message missing any of these is flagged instead of created. */
-    requiredFields: ['patientId', 'fullName'],
+    /**
+     * A message missing any of these is flagged instead of created. The patient
+     * identifier is not listed here — crm.lookupFields enforces that separately,
+     * so either a patient id or a national id satisfies it.
+     */
+    requiredFields: ['fullName'],
     dateFormat: 'auto' // 'auto' | 'dmy' | 'mdy' | 'ymd'
   },
 
@@ -102,6 +115,9 @@ export const DEFAULT_SETTINGS = {
     onFailure: true,
     onSuccess: false
   },
+
+  /** Denied or ambiguous letters never reach the CRM. */
+  skipUnapproved: true,
 
   /** Never auto-submit until the operator has confirmed the mapping works. */
   dryRun: true

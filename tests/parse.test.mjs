@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { parseApprovalEmail, htmlToText, stripQuoted } from '../src/parser/parse.js';
-import { normalizeDate, splitName, normalizePhone } from '../src/parser/normalize.js';
+import { parseApprovalEmail as parse, detectApprovalStatus } from '../src/parser/parse.js';
+import { normalizeDate, splitName, normalizePhone, isValidIsraeliId } from '../src/parser/normalize.js';
 import { senderAllowed, buildSenderClause } from '../src/common/settings.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,7 +82,10 @@ test('HTML table approval falls back to text extraction', () => {
 });
 
 test('missing required fields fail the job instead of creating a bad patient', () => {
-  const r = parseApprovalEmail({ text: fixture('incomplete-approval.txt') });
+  const r = parseApprovalEmail(
+    { text: fixture('incomplete-approval.txt') },
+    { requiredFields: ['patientId', 'fullName'] }
+  );
   assert.equal(r.ok, false);
   assert.deepEqual(r.missing.sort(), ['fullName', 'patientId']);
   assert.equal(r.record.approvalNumber, 'APV-2026-0001');
@@ -151,4 +155,105 @@ test('sender allowlist gates processing and builds the Gmail clause', () => {
 test('helpers behave on empty input', () => {
   assert.equal(stripQuoted(''), '');
   assert.equal(htmlToText('<p>hi<br>there</p>').trim(), 'hi\nthere');
+});
+
+// ---------------------------------------------------------------------------
+// Hebrew: Clalit (שרותי בריאות כללית) approval letter
+// ---------------------------------------------------------------------------
+
+test('Clalit letter: name, ת.ז, treatment, approval and session count', () => {
+  const r = parseApprovalEmail({
+    subject: 'מערכת אישורים כללית',
+    from: 'אישורים <approvals@clalit.example.org>',
+    text: fixture('clalit-approval.txt')
+  });
+
+  assert.equal(r.ok, true);
+  assert.equal(r.approved, true);
+  assert.equal(r.approvalStatus, 'approved');
+  assert.equal(r.approvalEvidence, 'אושרה הפעולה:');
+
+  assert.equal(r.record.fullName, 'xxxx');
+  assert.equal(r.record.nationalId, '123456789-1');
+  assert.equal(r.record.treatment, 'ריפוי בדיבור פרטני -התפתחות הילד');
+  assert.equal(r.record.treatmentCode, '50010');
+  assert.equal(r.record.sessionsApproved, 9);
+  assert.equal(r.record.letterDate, '2026-08-28');
+});
+
+test('an aligned header/value table maps columns positionally', () => {
+  const r = parseApprovalEmail({ text: fixture('clalit-approval.txt') });
+  assert.deepEqual(r.record.services, [
+    { treatment: 'ריפוי בדיבור פרטני -התפתחות הילד', treatmentCode: '50010' }
+  ]);
+});
+
+test('a "-" placeholder column never overwrites a real value', () => {
+  // "קוד שירות ספק מאושר: -" maps to the same field as "קוד שירות כללית: 50010".
+  const r = parseApprovalEmail({ text: fixture('clalit-approval.txt') });
+  assert.equal(r.record.treatmentCode, '50010');
+});
+
+test('the bidi dot in ".ת.ז" does not break the label', () => {
+  const r = parseApprovalEmail({ text: 'שם:\tאבי כהן\n.ת.ז:\t123456782\n' });
+  assert.equal(r.record.fullName, 'אבי כהן');
+  assert.equal(r.record.nationalId, '123456782');
+});
+
+test('a denied letter is never treated as an approval', () => {
+  const denied = fixture('clalit-approval.txt').replace('אושרה הפעולה:', 'לא אושרה הפעולה:');
+  const r = parseApprovalEmail({ text: denied });
+  assert.equal(r.approvalStatus, 'denied');
+  assert.equal(r.approved, false);
+});
+
+test('denial wording wins over the approval wording it contains', () => {
+  assert.equal(detectApprovalStatus('לא אושרה הפעולה').status, 'denied');
+  assert.equal(detectApprovalStatus('אושרה הפעולה').status, 'approved');
+  assert.equal(detectApprovalStatus('נדחתה הבקשה').status, 'denied');
+  assert.equal(detectApprovalStatus('The request was not approved').status, 'denied');
+  assert.equal(detectApprovalStatus('has been APPROVED').status, 'approved');
+});
+
+test('a letter with no verdict wording is unknown, not approved', () => {
+  const r = parseApprovalEmail({ text: 'שם: אבי כהן\nכמות מאושרת: 4\n' });
+  assert.equal(r.approvalStatus, 'unknown');
+  assert.equal(r.approved, false);
+  assert.match(r.warnings.join(' '), /No approval or denial wording/);
+});
+
+test('multiple service rows under one header are all captured', () => {
+  const text = [
+    'אושרה הפעולה:',
+    'שם שירות:\tקוד שירות כללית:',
+    'ריפוי בדיבור\t50010',
+    'ריפוי בעיסוק\t50020',
+    'כמות מאושרת:',
+    '12'
+  ].join('\n');
+  const r = parseApprovalEmail({ text }, { requiredFields: [] });
+  assert.equal(r.record.services.length, 2);
+  assert.equal(r.record.services[1].treatment, 'ריפוי בעיסוק');
+  assert.equal(r.record.treatment, 'ריפוי בדיבור'); // the first row leads
+  assert.equal(r.record.sessionsApproved, 12);
+});
+
+test('session counts are read as numbers', () => {
+  const r = parseApprovalEmail({ text: 'Patient Name: A B\nApproved sessions: 6 visits\n' }, { requiredFields: [] });
+  assert.equal(r.record.sessionsApproved, 6);
+});
+
+test('a ת.ז failing its check digit warns but does not block', () => {
+  const r = parseApprovalEmail({ text: 'שם: אבי כהן\nת.ז: 123456789\nאושרה הפעולה\n' });
+  assert.equal(r.record.nationalId, '123456789');
+  assert.equal(isValidIsraeliId('123456789'), false);
+  assert.match(r.warnings.join(' '), /check digit/);
+  assert.equal(r.ok, true);
+});
+
+test('English fixtures still parse after the Hebrew additions', () => {
+  const r = parse({ text: fixture('plain-approval.txt') });
+  assert.equal(r.record.patientId, 'PT-4471');
+  assert.equal(r.record.treatmentCode, 'D3330');
+  assert.equal(r.approved, true);
 });

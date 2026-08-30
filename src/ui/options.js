@@ -5,7 +5,8 @@ const SEARCH_KEYS = ['inputSelector', 'submitSelector', 'resultRowSelector', 're
 const FORM_KEYS = [
   'patientId', 'firstName', 'lastName', 'fullName', 'nationalId', 'dateOfBirth',
   'gender', 'phone', 'email', 'insurer', 'policyNumber', 'approvalNumber',
-  'treatment', 'treatmentCode', 'approvalDate', 'validUntil', 'physician', 'notes',
+  'treatment', 'treatmentCode', 'sessionsApproved', 'approvalDate', 'validUntil',
+  'physician', 'letterDate', 'notes',
   'submitSelector', 'successSelector', 'errorSelector'
 ];
 
@@ -57,6 +58,8 @@ async function load() {
   $('maxPerRun').value = settings.gmail.maxPerRun;
   $('senders').replaceChildren(...settings.gmail.senders.map(senderRow));
 
+  $('lookupFields').value = (settings.crm.lookupFields ?? []).join(', ');
+  $('skipUnapproved').checked = settings.skipUnapproved;
   $('origin').value = settings.crm.origin;
   $('searchUrl').value = settings.crm.searchUrl;
   $('newPatientUrl').value = settings.crm.newPatientUrl;
@@ -83,6 +86,7 @@ function collect() {
 
   return {
     dryRun: $('dryRun').checked,
+    skipUnapproved: $('skipUnapproved').checked,
     notifications: { onFailure: $('notifyFailure').checked, onSuccess: $('notifySuccess').checked },
     gmail: {
       query: $('query').value.trim(),
@@ -96,6 +100,7 @@ function collect() {
       searchUrl: $('searchUrl').value.trim(),
       newPatientUrl: $('newPatientUrl').value.trim(),
       autoSubmit: $('autoSubmit').checked,
+      lookupFields: $('lookupFields').value.split(',').map((s) => s.trim()).filter(Boolean),
       search: $('searchSelectors')._read(),
       form: $('formSelectors')._read()
     },

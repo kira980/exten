@@ -11,6 +11,8 @@
       <span><input type="checkbox" id="dryRun"> Fill the form but never submit (recommended until the selectors are verified)</span></label>
     <label class="row"><span>Auto-submit</span>
       <span><input type="checkbox" id="autoSubmit"> Click the CRM's submit button automatically</span></label>
+    <label class="row"><span>Skip unapproved letters</span>
+      <span><input type="checkbox" id="skipUnapproved"> Never create a patient from a denied or ambiguously worded letter</span></label>
     <label class="row"><span>Notify on failure</span><span><input type="checkbox" id="notifyFailure"></span></label>
     <label class="row"><span>Notify on success</span><span><input type="checkbox" id="notifySuccess"></span></label>
   </fieldset>
@@ -33,6 +35,8 @@
     <label class="row"><span>Origin</span><input type="text" id="origin" placeholder="https://crm.example.com"></label>
     <label class="row"><span>Search URL ({{query}})</span><input type="text" id="searchUrl"></label>
     <label class="row"><span>New patient URL</span><input type="text" id="newPatientUrl"></label>
+    <label class="row"><span>Look patients up by</span><input type="text" id="lookupFields" placeholder="patientId, nationalId"></label>
+    <p class="hint">Comma-separated, in order of preference. The first field the email actually contains is used as the CRM search key.</p>
     <h2>Search selectors</h2>
     <div id="searchSelectors"></div>
     <h2>Form field selectors</h2>

@@ -67,20 +67,25 @@ the starting point.
 4. **Parse** to a record. Missing a required field ⇒ `parse_failed`, with the
    missing list, the warnings, and the email text kept on the job for diagnosis.
    Nothing is written to the CRM.
-5. **Search the CRM by patient id.** An *exact* id match (after stripping
-   punctuation) counts as found — a substring match would attach a treatment to
-   the wrong patient, the worst failure this tool can have. Found ⇒ `exists`,
-   nothing is created.
-6. **Create.** Fill every mapped field, highlight what was typed, then either
+5. **Read the verdict.** A letter that denies the treatment — or that carries no
+   verdict wording at all — ends at `not_approved` and never reaches the CRM.
+   See *Approved or not* below.
+6. **Search the CRM by identifier.** `crm.lookupFields` lists the fields to try
+   in order (`patientId`, then `nationalId`), and the first one the letter
+   actually carried becomes the search key — Clalit letters identify the patient
+   only by ת.ז. An *exact* match (after stripping punctuation) counts as found;
+   a substring match would attach a treatment to the wrong patient, the worst
+   failure this tool can have. Found ⇒ `exists`, nothing is created.
+7. **Create.** Fill every mapped field, highlight what was typed, then either
    click submit (`autoSubmit` on, `dryRun` off) or stop at `needs_review` for a
    human to check and click.
-7. **Label the message** `CRM/Processed` so the next sweep skips it.
+8. **Label the message** `CRM/Processed` so the next sweep skips it.
 
 ### Statuses
 
-`pending → parsing → parse_failed | searching → exists | creating → needs_review | created | failed | skipped`
+`pending → parsing → parse_failed | not_approved | searching → exists | creating → needs_review | created | failed | skipped`
 
-`exists`, `created`, and `skipped` are terminal. Everything else is retryable
+`exists`, `created`, `not_approved`, and `skipped` are terminal. Everything else is retryable
 from the status page, and a retry re-runs from step 2.
 
 ### Idempotency
@@ -108,6 +113,26 @@ label the email processed when it cannot confirm the write.
 
 Desktop notifications fire on failure (configurable) and optionally on success.
 
+## Approved or not
+
+The verdict is almost never a labelled field — it is a sentence: `אושרה הפעולה`,
+`The following request has been APPROVED`. So it is detected by phrase, with two
+rules that matter more than the patterns themselves:
+
+1. **Denials are tested first.** Every denial phrase contains an approval phrase
+   inside it — `לא אושר` contains `אושר`, `not approved` contains `approved`. The
+   ordering, not the regex, is what makes this correct.
+2. **Verdict-free labels are stripped first.** `כמות מאושרת` (*approved
+   quantity*) and `קוד שירות ספק מאושר` (*approved provider service code*)
+   contain approval wording but state no verdict. Without removing them, any
+   letter carrying a session count would read as approved. `NEUTRAL_PHRASES` in
+   `rules.js` is where you add more.
+
+An undetectable verdict is `unknown`, which is treated as **not approved** —
+the letter is flagged for a human rather than guessed at. Every job records the
+status and the exact line it matched on, so the status page can show *why* a
+letter was judged approved.
+
 ## Parsing strategy
 
 Label-driven, not positional. Approval emails vary between senders but nearly
@@ -117,15 +142,32 @@ from the Options page without touching code. Layouts handled:
 
 - `Label: value` lines,
 - several pairs on one line (`Patient ID: 4471   DOB: 12/03/1990`),
+- a label cell and its value cell side by side (`שם:⇥אבי כהן`),
+- **aligned header/value tables**, where a row of bare label cells is followed by
+  rows of values lining up one-for-one — the Clalit service table. Multiple value
+  rows under one header all land in `record.services`; the first also fills the
+  top-level `treatment` / `treatmentCode`,
 - HTML tables (cells become tab-separated text),
 - a bare label with the value on the following line,
 - wrapped multi-line values for `treatment` and `notes`.
 
+A cell printed as `-`, `N/A` or `ללא` counts as empty, so a placeholder column
+(`קוד שירות ספק מאושר: -`) never overwrites the real value in a column that maps
+to the same field.
+
 Quoted replies and signatures are cut before parsing, so a forwarded thread can
 never resurrect an older patient's id. Values are normalised: dates to
 `YYYY-MM-DD` (with a configurable day/month-first hint), Arabic-Indic digits to
-ASCII, phones to `+digits`, gender to `male`/`female`, names split into
-first/last only when explicit fields are absent.
+ASCII, phones to `+digits`, gender to `male`/`female`, session counts to
+integers, names split into first/last only when explicit fields are absent.
+
+**RTL specifics.** Bidi control characters (LRM/RLM, embeddings, isolates) are
+stripped from every value — Hebrew and Arabic mail is full of them. Bidi
+reordering also leaves a stray dot in front of Hebrew labels (`.ת.ז` for `ת.ז`),
+so leading and trailing dots are removed from labels while internal ones are
+kept. An Israeli ת.ז that fails its check digit produces a **warning**, not a
+failure: a typo would create a duplicate patient, but plenty of legitimate ids
+are foreign or redacted.
 
 Anything unparseable becomes a warning on the job rather than a silent `null`.
 
@@ -174,15 +216,21 @@ inside a Google Workspace org avoids that — usually the right route for a clin
   selectors** in Options is the fast diagnosis; failures are loud, not silent.
 - The CRM tab must be logged in; a session timeout surfaces as a search or fill
   failure.
-- Patient matching is by patient id only. Matching by national id or by
-  name+DOB is a natural next step but needs a de-duplication policy first.
+- Patient matching is by a single identifier (patient id, else national id).
+  Matching on name+DOB is a natural next step but needs a de-duplication policy
+  first.
+- When a patient already exists, the approval is **not** recorded against them —
+  the job stops at `exists`. Appending the treatment and session count to an
+  existing patient is the top roadmap item.
 - Attachments (PDF approval letters) are not read; only the email body is.
 - MV3 service workers are evicted when idle. `chrome.alarms` restarts them, so
   the minimum practical poll interval is one minute.
 
 ## Roadmap
 
-1. Per-sender parser profiles, chosen by From address.
-2. Update-on-exists: append the new approval to a patient already in the CRM.
+1. Update-on-exists: append the approved treatment and session count to a
+   patient the CRM already has, instead of stopping at `exists`.
+2. Per-sender parser profiles, chosen by From address (a Clalit profile, a
+   Maccabi profile, …) rather than one merged alias list.
 3. Attachment/PDF parsing for senders who put the details in the letter.
 4. An "unattended" Playwright runner sharing `parse.js` and the selector config.

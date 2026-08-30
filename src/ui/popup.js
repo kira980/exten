@@ -18,7 +18,8 @@ async function render() {
     ? 'Sync running…'
     : last
       ? `Last sync ${fmtTime(last.at)} — scanned ${last.summary.scanned}, created ${last.summary.created}, `
-        + `already there ${last.summary.exists}, awaiting review ${last.summary.needsReview}, failed ${last.summary.failed}`
+        + `already there ${last.summary.exists}, awaiting review ${last.summary.needsReview}, `
+        + `not approved ${last.summary.notApproved ?? 0}, failed ${last.summary.failed}`
         + (last.summary.errors?.length ? `\n${last.summary.errors.join('\n')}` : '')
       : 'No sync has run yet.';
 
@@ -26,6 +27,7 @@ async function render() {
     ['Needs review', 'needs_review'],
     ['Failed to parse', 'parse_failed'],
     ['CRM failures', 'failed'],
+    ['Not approved', 'not_approved'],
     ['Created', 'created'],
     ['Already in CRM', 'exists']
   ];

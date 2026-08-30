@@ -96,15 +96,16 @@ async function assertReachable(config) {
 }
 
 /**
- * Step 1: look the patient up by id.
+ * Step 1: look the patient up by whichever identifier the letter carried
+ * (patient id, or the national id / ת.ז when that is all there is).
  * @returns {Promise<{found:boolean, url?:string, matchedText?:string}>}
  */
-export async function findPatient(patientId, config) {
+export async function findPatient(identifier, config) {
   await assertReachable(config);
   const tab = await findOrCreateTab(config.origin);
-  const url = config.searchUrl.replace('{{query}}', encodeURIComponent(patientId));
+  const url = config.searchUrl.replace('{{query}}', encodeURIComponent(identifier));
   await navigate(tab.id, url);
-  const res = await send(tab.id, { type: MSG.SEARCH, patientId, config });
+  const res = await send(tab.id, { type: MSG.SEARCH, identifier, config });
   return { found: res.found, url, matchedText: res.matchedText ?? null, tabId: tab.id };
 }
 

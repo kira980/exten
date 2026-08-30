@@ -4,13 +4,18 @@
  * Pure module: no chrome APIs, no DOM. That is what lets tests/parse.test.mjs
  * run it under plain node against real sample emails.
  */
-import { mergeRules, MULTILINE_FIELDS } from './rules.js';
+import {
+  mergeRules, MULTILINE_FIELDS, DENIAL_PATTERNS, APPROVAL_PATTERNS, NEUTRAL_PHRASES
+} from './rules.js';
 import {
   cleanValue, normalizeDate, normalizePhone, normalizeGender,
-  normalizeEmail, splitName
+  normalizeEmail, splitName, normalizeSessions, normalizeNationalId,
+  isValidIsraeliId
 } from './normalize.js';
 
 const COLON = /[:：]/;
+/** Cells printed as a placeholder rather than left blank. */
+const EMPTY_VALUES = new Set(['-', '--', '---', 'n/a', 'na', 'none', 'ללא', 'אין', 'لا يوجد']);
 
 /** Strip a plain-text body out of an HTML part. */
 export function htmlToText(html) {
@@ -46,6 +51,11 @@ function normLabel(s) {
     .replace(/\([^)]*\)/g, '')
     .replace(/[*_#•\-–—]/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
+    // Bidi reordering puts a stray dot in front of Hebrew labels (".ת.ז"),
+    // and trailing dots are just punctuation. Internal dots are kept: the
+    // label really is spelled "ת.ז".
+    .replace(/^\.+|\.+$/g, '')
     .trim();
 }
 
@@ -89,7 +99,7 @@ export function parseApprovalEmail(email, opts = {}) {
   const rules = mergeRules(opts.labelOverrides ?? {});
   const index = aliasIndex(rules);
   const dateHint = opts.dateFormat ?? 'auto';
-  const required = opts.requiredFields ?? ['patientId', 'fullName'];
+  const required = opts.requiredFields ?? ['fullName'];
 
   const body = stripQuoted(email.text?.trim() ? email.text : htmlToText(email.html ?? ''));
   const lines = body.split(/\r?\n/);
@@ -101,40 +111,89 @@ export function parseApprovalEmail(email, opts = {}) {
 
   const take = (field, value, label, lineNo, exact) => {
     const v = cleanValue(value);
-    if (!v) return false;
+    if (!v || EMPTY_VALUES.has(v.toLowerCase())) return false;
     // First hit wins; a later exact match upgrades an earlier fuzzy one.
     if (hits[field] && !(exact && !hits[field].exact)) return false;
     hits[field] = { value: v, label, line: lineNo, exact };
     return true;
   };
 
+  /** Value rows already consumed by an aligned table header. */
+  const consumed = new Set();
+  /** Every service row found under a table header, in order. */
+  const services = [];
+
   for (let i = 0; i < searchLines.length; i++) {
     const raw = searchLines[i];
-    if (!raw || !raw.trim()) continue;
+    if (!raw || !raw.trim() || consumed.has(i)) continue;
 
-    for (const seg of segments(raw)) {
-      if (!COLON.test(seg)) continue;
-      const idx = seg.search(COLON);
-      const label = seg.slice(0, idx);
-      let value = seg.slice(idx + 1);
+    // Aligned table: a row of bare label cells, with the values in the row
+    // below lining up one-for-one.
+    //   שם שירות: | קוד שירות כללית: | קוד משרה"ב:
+    //   ריפוי בדיבור | 50010 | L9512
+    const headerCells = segments(raw);
+    if (headerCells.length >= 2 && headerCells.every(isLabelCell)) {
+      const valueRows = collectValueRows(searchLines, i, headerCells.length);
+      if (valueRows.length) {
+        for (const { index: j, cells } of valueRows) {
+          consumed.add(j);
+          const row = {};
+          const rowExact = {};
+          headerCells.forEach((cell, k) => {
+            const hit = matchLabel(cell.replace(/[:：]\s*$/, ''), index);
+            if (!hit) return;
+            const value = cleanValue(cells[k]);
+            // "-" is a printed placeholder, and two columns can map to the
+            // same field ("קוד שירות כללית" and "קוד שירות ספק מאושר"):
+            // an empty or fuzzier cell must never clobber a real value.
+            if (!value || EMPTY_VALUES.has(value.toLowerCase())) return;
+            if (row[hit.field] && !(hit.exact && !rowExact[hit.field])) return;
+            row[hit.field] = value;
+            rowExact[hit.field] = hit.exact;
+            if (j === valueRows[0].index) take(hit.field, cells[k], cell, j, hit.exact);
+          });
+          if (Object.keys(row).length) services.push(row);
+        }
+        continue;
+      }
+    }
+
+    const segs = headerCells;
+    for (let k = 0; k < segs.length; k++) {
+      const seg = segs[k];
+      let label;
+      let value;
+
+      if (COLON.test(seg)) {
+        const idx = seg.search(COLON);
+        label = seg.slice(0, idx);
+        value = seg.slice(idx + 1);
+      } else if (segs.length >= 2 && k === 0) {
+        // "Patient No\tMRN-00312" — label and value in adjacent cells.
+        label = seg;
+        value = segs.slice(1).join(' ');
+      } else {
+        continue;
+      }
 
       const hit = matchLabel(label, index);
       if (!hit) continue;
+      if (!COLON.test(seg) && !hit.exact) continue; // too loose without a colon
 
       if (!cleanValue(value)) {
-        // "Label:" on its own line -> value lives on the following line(s).
-        value = nextValueLines(searchLines, i, index, MULTILINE_FIELDS.has(hit.field));
+        // "שם:\tאבי כהן" — the value is the next cell on this same line.
+        const neighbour = segs[k + 1];
+        if (neighbour && !isLabelCell(neighbour)) {
+          value = neighbour;
+          k++; // consumed
+        } else {
+          // "Label:" alone -> the value lives on the following line(s).
+          value = nextValueLines(searchLines, i, index, MULTILINE_FIELDS.has(hit.field));
+        }
       } else if (MULTILINE_FIELDS.has(hit.field)) {
         value = [value, nextValueLines(searchLines, i, index, true)].join(' ');
       }
       take(hit.field, value, cleanValue(label), i, hit.exact);
-    }
-
-    // Table layout: label and value in adjacent cells, "Patient No\tMRN-00312".
-    const segs = segments(raw);
-    if (segs.length >= 2 && !COLON.test(segs[0])) {
-      const hit = matchLabel(segs[0], index);
-      if (hit && hit.exact) take(hit.field, segs.slice(1).join(' '), segs[0], i, true);
     }
 
     // Table layout: a bare label line whose value sits on the next line.
@@ -146,7 +205,29 @@ export function parseApprovalEmail(email, opts = {}) {
     }
   }
 
-  return buildResult(hits, { body, required, dateHint, email });
+  return buildResult(hits, { body, required, dateHint, email, services });
+}
+
+/** A cell that is only a label: "שם שירות:", "Patient ID :" — no value after it. */
+function isLabelCell(cell) {
+  const t = cell.trim();
+  return /[:：]\s*$/.test(t) && t.replace(/[:：]\s*$/, '').trim().length > 0;
+}
+
+/**
+ * Rows of values under an aligned header. Stops at the first line that is not
+ * a full-width data row, so a following label (e.g. "כמות מאושרת:") is safe.
+ */
+function collectValueRows(lines, headerIndex, width) {
+  const rows = [];
+  for (let j = headerIndex + 1; j < lines.length; j++) {
+    const line = lines[j];
+    if (!line || !line.trim()) { if (rows.length) break; else continue; }
+    const cells = segments(line);
+    if (cells.length !== width || cells.some(isLabelCell)) break;
+    rows.push({ index: j, cells });
+  }
+  return rows;
 }
 
 /** Collect the following lines until the next recognised label. */
@@ -163,9 +244,10 @@ function nextValueLines(lines, from, index, multiline) {
   return parts.join(' ');
 }
 
-function buildResult(hits, { body, required, dateHint, email }) {
+function buildResult(hits, { body, required, dateHint, email, services = [] }) {
   const warnings = [];
   const val = (f) => hits[f]?.value ?? null;
+  const status = detectApprovalStatus(body);
 
   let firstName = val('firstName');
   let lastName = val('lastName');
@@ -202,8 +284,26 @@ function buildResult(hits, { body, required, dateHint, email }) {
     approvalDate: dateField('approvalDate'),
     validUntil: dateField('validUntil'),
     physician: val('physician'),
-    notes: val('notes')
+    notes: val('notes'),
+    sessionsApproved: val('sessionsApproved') ? normalizeSessions(val('sessionsApproved')) : null,
+    letterDate: dateField('letterDate'),
+    approvalStatus: status.status,
+    /** Every service row when the letter approves more than one. */
+    services
   };
+
+  if (record.nationalId) {
+    record.nationalId = normalizeNationalId(record.nationalId);
+    if (isValidIsraeliId(record.nationalId) === false) {
+      warnings.push(`National id ${record.nationalId} fails the Israeli ת.ז check digit — verify it before creating a patient.`);
+    }
+  }
+  if (val('sessionsApproved') && record.sessionsApproved === null) {
+    warnings.push(`Could not read a session count from "${val('sessionsApproved')}"`);
+  }
+  if (status.status === 'unknown') {
+    warnings.push('No approval or denial wording was found — treated as not approved.');
+  }
 
   if (val('gender') && !record.gender) warnings.push(`Unrecognised gender: "${val('gender')}"`);
   if (val('phone') && !record.phone) warnings.push(`Unrecognised phone: "${val('phone')}"`);
@@ -214,6 +314,9 @@ function buildResult(hits, { body, required, dateHint, email }) {
 
   return {
     ok: missing.length === 0,
+    approved: status.status === 'approved',
+    approvalStatus: status.status,
+    approvalEvidence: status.evidence,
     record,
     fields: hits,
     missing,
@@ -222,4 +325,29 @@ function buildResult(hits, { body, required, dateHint, email }) {
     snippet: body.slice(0, 2000),
     source: { subject: email.subject ?? null, from: email.from ?? null }
   };
+}
+
+/**
+ * Approved or not? Denial wording is tested first: every denial phrase
+ * contains an approval phrase inside it ("לא אושר" contains "אושר"), so the
+ * order is what makes this correct rather than the patterns.
+ *
+ * @returns {{status:'approved'|'denied'|'unknown', evidence:string|null}}
+ */
+export function detectApprovalStatus(text) {
+  const lines = String(text)
+    .split(/\r?\n/)
+    .map((line) => NEUTRAL_PHRASES.reduce((acc, re) => acc.replace(re, ' '), cleanValue(line)))
+    .filter(Boolean);
+  const scan = (patterns, status) => {
+    for (const line of lines) {
+      for (const re of patterns) {
+        if (re.test(line)) return { status, evidence: cleanValue(line).slice(0, 120) };
+      }
+    }
+    return null;
+  };
+  return scan(DENIAL_PATTERNS, 'denied')
+    ?? scan(APPROVAL_PATTERNS, 'approved')
+    ?? { status: 'unknown', evidence: null };
 }

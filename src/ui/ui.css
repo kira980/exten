@@ -44,7 +44,7 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 600; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
 .badge.created, .badge.exists { color: var(--ok); border-color: var(--ok); }
-.badge.needs_review, .badge.skipped { color: var(--warn); border-color: var(--warn); }
+.badge.needs_review, .badge.skipped, .badge.not_approved { color: var(--warn); border-color: var(--warn); }
 .badge.failed, .badge.parse_failed { color: var(--err); border-color: var(--err); }
 .error { color: var(--err); white-space: pre-wrap; }
 .muted { color: var(--muted); }

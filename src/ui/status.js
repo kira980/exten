@@ -24,8 +24,11 @@ function row(job) {
       el('div', {}, job.subject || '(no subject)'),
       el('div', { className: 'muted' }, job.from || '')),
     el('td', {},
-      el('div', {}, patient.patientId ?? '—'),
-      el('div', { className: 'muted' }, patient.fullName ?? '')),
+      el('div', {}, patient.patientId ?? patient.nationalId ?? '—'),
+      el('div', { className: 'muted' }, patient.fullName ?? ''),
+      patient.sessionsApproved
+        ? el('div', { className: 'muted' }, `${patient.sessionsApproved} × ${patient.treatment ?? 'sessions'}`)
+        : null),
     el('td', {}, el('span', { className: `badge ${job.status}` }, job.status ?? 'pending')),
     el('td', {},
       action('Retry', () => call('RETRY_JOB', { id: job.id })),
@@ -40,6 +43,11 @@ function detailRow(job) {
   const details = el('details', {},
     el('summary', {}, 'Details'),
     job.error ? el('p', { className: 'error' }, job.error) : null,
+    job.approvalStatus
+      ? el('p', { className: 'muted' },
+          `Approval: ${job.approvalStatus}`,
+          job.approvalEvidence ? ` — matched on "${job.approvalEvidence}"` : '')
+      : null,
     job.parseWarnings?.length
       ? el('p', { className: 'muted' }, `Warnings: ${job.parseWarnings.join(' · ')}`)
       : null,

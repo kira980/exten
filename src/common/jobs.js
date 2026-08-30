@@ -13,11 +13,12 @@ export const STATUS = {
   NEEDS_REVIEW: 'needs_review', // form filled, waiting for a human to submit
   CREATED: 'created',
   FAILED: 'failed',             // CRM step blew up
+  NOT_APPROVED: 'not_approved',  // the letter denies the treatment
   SKIPPED: 'skipped'            // sender not allowed / manually skipped
 };
 
 export const TERMINAL = new Set([
-  STATUS.EXISTS, STATUS.CREATED, STATUS.SKIPPED
+  STATUS.EXISTS, STATUS.CREATED, STATUS.SKIPPED, STATUS.NOT_APPROVED
 ]);
 
 const KEY = 'jobs';

@@ -31,7 +31,7 @@ export async function buildQuery(settings) {
 export async function runOnce({ interactive = false } = {}) {
   if (running) return { skipped: true, reason: 'A run is already in progress' };
   running = true;
-  const summary = { scanned: 0, created: 0, exists: 0, needsReview: 0, failed: 0, errors: [] };
+  const summary = { scanned: 0, created: 0, exists: 0, needsReview: 0, notApproved: 0, failed: 0, errors: [] };
 
   try {
     const settings = await getSettings();
@@ -57,10 +57,18 @@ export async function runOnce({ interactive = false } = {}) {
   return summary;
 }
 
+/** "Name (id) — 9 × treatment" for notifications. */
+function sessionLine(record, identifier) {
+  const sessions = record.sessionsApproved ? `${record.sessionsApproved} × ` : '';
+  const what = record.treatment ? ` — ${sessions}${record.treatment}` : '';
+  return `${record.fullName ?? 'Unknown'} (${identifier})${what}`;
+}
+
 function tally(summary, status) {
   if (status === STATUS.CREATED) summary.created++;
   else if (status === STATUS.EXISTS) summary.exists++;
   else if (status === STATUS.NEEDS_REVIEW) summary.needsReview++;
+  else if (status === STATUS.NOT_APPROVED) summary.notApproved++;
   else if (status === STATUS.PARSE_FAILED || status === STATUS.FAILED) summary.failed++;
 }
 
@@ -99,6 +107,9 @@ export async function processMessage(messageId, settingsArg) {
   const parsed = parseApprovalEmail(email, settings.parser);
   await upsertJob(messageId, {
     patient: parsed.record,
+    approved: parsed.approved,
+    approvalStatus: parsed.approvalStatus,
+    approvalEvidence: parsed.approvalEvidence,
     parseWarnings: parsed.warnings,
     snippet: parsed.snippet
   });
@@ -110,38 +121,63 @@ export async function processMessage(messageId, settingsArg) {
     return STATUS.PARSE_FAILED;
   }
 
-  const patientId = parsed.record.patientId;
+  // A denied — or ambiguously worded — letter must never create a patient.
+  if (settings.skipUnapproved && !parsed.approved) {
+    await setStatus(messageId, STATUS.NOT_APPROVED, {
+      approvalStatus: parsed.approvalStatus,
+      evidence: parsed.approvalEvidence,
+      reason: parsed.approvalStatus === 'denied'
+        ? 'The letter denies the treatment.'
+        : 'No approval wording was found, so nothing was created. Review it by hand.'
+    });
+    await markProcessed(messageId, settings);
+    return STATUS.NOT_APPROVED;
+  }
+
+  // The identifier is whichever lookup field the letter actually carried:
+  // a patient id, or the national id / ת.ז when that is all there is.
+  const lookupFields = settings.crm.lookupFields?.length
+    ? settings.crm.lookupFields
+    : ['patientId'];
+  const lookupField = lookupFields.find((f) => parsed.record[f]);
+  if (!lookupField) {
+    const error = `No patient identifier in the email — looked for ${lookupFields.join(', ')}.`;
+    await setStatus(messageId, STATUS.PARSE_FAILED, { error, missing: lookupFields, warnings: parsed.warnings });
+    await notifyFailure(settings, `No patient id in "${email.subject}"`, error);
+    return STATUS.PARSE_FAILED;
+  }
+  const identifier = parsed.record[lookupField];
 
   try {
-    await setStatus(messageId, STATUS.SEARCHING, { patientId });
-    const found = await crm.findPatient(patientId, settings.crm);
+    await setStatus(messageId, STATUS.SEARCHING, { lookupField, identifier });
+    const found = await crm.findPatient(identifier, settings.crm);
 
     if (found.found) {
-      await setStatus(messageId, STATUS.EXISTS, { patientId, matchedText: found.matchedText, url: found.url });
+      await setStatus(messageId, STATUS.EXISTS, { lookupField, identifier, matchedText: found.matchedText, url: found.url });
       await markProcessed(messageId, settings);
       return STATUS.EXISTS;
     }
 
-    await setStatus(messageId, STATUS.CREATING, { patientId });
+    await setStatus(messageId, STATUS.CREATING, { lookupField, identifier });
     const created = await crm.createPatient(parsed.record, settings.crm, { dryRun: settings.dryRun });
 
     if (created.submitted) {
-      await setStatus(messageId, STATUS.CREATED, { patientId, filled: created.filled, unmapped: created.unmapped });
+      await setStatus(messageId, STATUS.CREATED, { identifier, filled: created.filled, unmapped: created.unmapped });
       await markProcessed(messageId, settings);
       if (settings.notifications.onSuccess) {
-        await notify('Patient created', `${parsed.record.fullName} (${patientId})`);
+        await notify('Patient created', sessionLine(parsed.record, identifier));
       }
       return STATUS.CREATED;
     }
 
     // Dry run or autoSubmit off: the form is filled and waiting for a human.
     await setStatus(messageId, STATUS.NEEDS_REVIEW, {
-      patientId,
+      identifier,
       filled: created.filled,
       unmapped: created.unmapped,
       reason: settings.dryRun ? 'Dry run: form filled, not submitted' : 'autoSubmit is off: form filled, not submitted'
     });
-    await notify('Patient form ready for review', `${parsed.record.fullName} (${patientId}) — check the CRM tab and submit.`);
+    await notify('Patient form ready for review', `${sessionLine(parsed.record, identifier)} — check the CRM tab and submit.`);
     return STATUS.NEEDS_REVIEW;
   } catch (err) {
     await setStatus(messageId, STATUS.FAILED, {
@@ -149,7 +185,7 @@ export async function processMessage(messageId, settingsArg) {
       error: err?.message ?? String(err),
       detail: err?.detail ?? null
     });
-    await notifyFailure(settings, `CRM step failed for ${patientId}`, err?.message ?? String(err));
+    await notifyFailure(settings, `CRM step failed for ${identifier}`, err?.message ?? String(err));
     return STATUS.FAILED;
   }
 }

@@ -98,3 +98,34 @@ export function normalizeEmail(raw) {
   const m = cleanValue(raw).match(/[^\s<>@]+@[^\s<>@]+\.[A-Za-z]{2,}/);
   return m ? m[0].toLowerCase() : null;
 }
+
+/** "9", "9 sessions", "כמות: 9" -> 9. Returns null when there is no count. */
+export function normalizeSessions(raw) {
+  const m = toAsciiDigits(raw ?? '').match(/\d+/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Keep digits and separators; drop the RTL noise and stray punctuation. */
+export function normalizeNationalId(raw) {
+  const s = toAsciiDigits(cleanValue(raw)).replace(/[^\d\-/]/g, '');
+  return s.replace(/^[-/]+|[-/]+$/g, '') || null;
+}
+
+/**
+ * Israeli ת.ז check digit (Luhn-like over 9 digits).
+ * Used for a *warning* only: a mistyped id would create a duplicate patient,
+ * but plenty of legitimate ids here are foreign or redacted.
+ */
+export function isValidIsraeliId(raw) {
+  const digits = toAsciiDigits(String(raw ?? '')).replace(/\D/g, '');
+  if (digits.length !== 9) return null; // not an Israeli id shape -> no opinion
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    let d = Number(digits[i]) * ((i % 2) + 1);
+    if (d > 9) d -= 9;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
