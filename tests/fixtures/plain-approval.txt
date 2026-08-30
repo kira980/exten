@@ -1,0 +1,24 @@
+Dear Provider,
+
+We are pleased to inform you that the following request has been APPROVED.
+
+Approval No: APV-2025-88231
+Patient Name: Ahmed M. Hosh
+Patient ID: PT-4471
+National ID: 2891234567
+DOB: 12/03/1990
+Gender: Male
+Mobile: +966 55 123 4567
+Email: ahmed.hosh007@gmail.com
+Insurance Company: Bupa Arabia
+Policy Number: BUP-99120
+Treatment: Root canal treatment, upper left first molar
+   including post-operative review
+CPT Code: D3330
+Approval Date: 02/08/2026
+Valid Until: 02/09/2026
+Treating Doctor: Dr. Sara Nabil
+Remarks: Patient must present the approval letter at reception.
+
+Regards,
+Approvals Desk

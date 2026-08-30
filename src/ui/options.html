@@ -1,0 +1,67 @@
+<meta charset="utf-8">
+<title>Treatment Approval → CRM — Options</title>
+<link rel="stylesheet" href="ui.css">
+<body style="max-width: 860px; margin: 0 auto">
+  <h1>Options</h1>
+  <div class="status-banner" id="banner">Loading…</div>
+
+  <fieldset>
+    <legend>Safety</legend>
+    <label class="row"><span>Dry run</span>
+      <span><input type="checkbox" id="dryRun"> Fill the form but never submit (recommended until the selectors are verified)</span></label>
+    <label class="row"><span>Auto-submit</span>
+      <span><input type="checkbox" id="autoSubmit"> Click the CRM's submit button automatically</span></label>
+    <label class="row"><span>Notify on failure</span><span><input type="checkbox" id="notifyFailure"></span></label>
+    <label class="row"><span>Notify on success</span><span><input type="checkbox" id="notifySuccess"></span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Gmail</legend>
+    <p class="hint">Only mail from the senders below is ever read. With no enabled sender the extension refuses to run.</p>
+    <div id="senders"></div>
+    <button id="addSender">Add sender</button>
+    <hr>
+    <label class="row"><span>Extra search terms</span><input type="text" id="query"></label>
+    <label class="row"><span>Processed label</span><input type="text" id="processedLabel"></label>
+    <label class="row"><span>Poll every (minutes, 0 = manual)</span><input type="number" id="pollMinutes" min="0"></label>
+    <label class="row"><span>Max emails per run</span><input type="number" id="maxPerRun" min="1"></label>
+    <button id="testGmail">Test Gmail access</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>CRM</legend>
+    <label class="row"><span>Origin</span><input type="text" id="origin" placeholder="https://crm.example.com"></label>
+    <label class="row"><span>Search URL ({{query}})</span><input type="text" id="searchUrl"></label>
+    <label class="row"><span>New patient URL</span><input type="text" id="newPatientUrl"></label>
+    <h2>Search selectors</h2>
+    <div id="searchSelectors"></div>
+    <h2>Form field selectors</h2>
+    <p class="hint">CSS selector per field. Leave a field blank to skip it.</p>
+    <div id="formSelectors"></div>
+    <div class="toolbar">
+      <button id="grant">Grant CRM access</button>
+      <button id="testCrm">Test selectors on the open CRM tab</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Parsing</legend>
+    <label class="row"><span>Required fields (comma separated)</span><input type="text" id="requiredFields"></label>
+    <label class="row"><span>Ambiguous date format</span>
+      <select id="dateFormat">
+        <option value="auto">auto (day-first when ambiguous)</option>
+        <option value="dmy">day/month/year</option>
+        <option value="mdy">month/day/year</option>
+        <option value="ymd">year-month-day</option>
+      </select></label>
+    <label class="row"><span>Extra label aliases (JSON)</span>
+      <textarea id="labelOverrides" placeholder='{"patientId": ["case ref"]}'></textarea></label>
+  </fieldset>
+
+  <div class="toolbar">
+    <button id="save" class="primary">Save</button>
+    <button id="reset">Reset to defaults</button>
+  </div>
+  <pre id="output" hidden></pre>
+  <script type="module" src="options.js"></script>
+</body>

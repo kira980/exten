@@ -1,0 +1,152 @@
+/**
+ * Settings schema + persistence.
+ *
+ * Everything the operator can tune lives here so the extension can be pointed
+ * at a different CRM, a different sender list, or a different email layout
+ * without touching code.
+ */
+
+/** @typedef {Object} SenderRule
+ *  @property {string} pattern   Email address or `*@domain.com` wildcard.
+ *  @property {boolean} enabled
+ *  @property {string} [note]
+ */
+
+/** @typedef {Object} CrmAdapterConfig
+ *  @property {string} origin        e.g. "https://crm.example.com"
+ *  @property {string} searchUrl     URL template, `{{query}}` is substituted.
+ *  @property {string} newPatientUrl Form URL for creating a patient.
+ *  @property {Object} search        Selectors for the "find by patient id" step.
+ *  @property {Object} form          Canonical field -> CSS selector.
+ *  @property {boolean} autoSubmit   false = fill and stop for a human click.
+ */
+
+export const CANONICAL_FIELDS = [
+  'patientId',
+  'fullName',
+  'firstName',
+  'lastName',
+  'nationalId',
+  'dateOfBirth',
+  'gender',
+  'phone',
+  'email',
+  'insurer',
+  'policyNumber',
+  'approvalNumber',
+  'treatment',
+  'treatmentCode',
+  'approvalDate',
+  'validUntil',
+  'physician',
+  'notes'
+];
+
+export const DEFAULT_SETTINGS = {
+  gmail: {
+    /** Extra Gmail search terms ANDed with the sender filter. */
+    query: 'subject:(approval OR approved) newer_than:30d',
+    /** Only these senders are ever processed. */
+    senders: /** @type {SenderRule[]} */ ([
+      { pattern: '*@insurer.example.com', enabled: true, note: 'Approvals desk' }
+    ]),
+    /** Gmail label applied to messages we finished, so we never redo them. */
+    processedLabel: 'CRM/Processed',
+    /** Poll interval in minutes. 0 disables the alarm (manual runs only). */
+    pollMinutes: 15,
+    /** Cap per run so a backlog can't hammer the CRM. */
+    maxPerRun: 10
+  },
+
+  crm: /** @type {CrmAdapterConfig} */ ({
+    origin: 'https://crm.example.com',
+    searchUrl: 'https://crm.example.com/patients?q={{query}}',
+    newPatientUrl: 'https://crm.example.com/patients/new',
+    search: {
+      // If the search URL already carries the query, leave input/submit blank.
+      inputSelector: 'input[name="q"]',
+      submitSelector: 'button[type="submit"]',
+      resultRowSelector: 'table.patients tbody tr',
+      resultIdSelector: 'td.patient-id',
+      noResultsSelector: '.empty-state'
+    },
+    form: {
+      patientId: '#patient_id',
+      firstName: '#first_name',
+      lastName: '#last_name',
+      dateOfBirth: '#dob',
+      gender: 'select#gender',
+      phone: '#phone',
+      email: '#email',
+      insurer: 'select#insurer',
+      policyNumber: '#policy_number',
+      approvalNumber: '#approval_number',
+      treatment: '#treatment',
+      notes: 'textarea#notes',
+      submitSelector: 'button[type="submit"]',
+      successSelector: '.flash-success, .alert-success',
+      errorSelector: '.flash-error, .alert-danger, .field_with_errors'
+    },
+    autoSubmit: false
+  }),
+
+  parser: {
+    /** Extra label aliases merged over the built-in rules. */
+    labelOverrides: /** @type {Record<string,string[]>} */ ({}),
+    /** A message missing any of these is flagged instead of created. */
+    requiredFields: ['patientId', 'fullName'],
+    dateFormat: 'auto' // 'auto' | 'dmy' | 'mdy' | 'ymd'
+  },
+
+  notifications: {
+    onFailure: true,
+    onSuccess: false
+  },
+
+  /** Never auto-submit until the operator has confirmed the mapping works. */
+  dryRun: true
+};
+
+const KEY = 'settings';
+
+/** Deep-merge stored settings over the defaults so new keys appear on upgrade. */
+function merge(base, override) {
+  if (Array.isArray(base) || Array.isArray(override)) return override ?? base;
+  if (typeof base !== 'object' || base === null) return override ?? base;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(override ?? {})) {
+    out[k] = k in base ? merge(base[k], v) : v;
+  }
+  return out;
+}
+
+export async function getSettings() {
+  const stored = await chrome.storage.local.get(KEY);
+  return merge(DEFAULT_SETTINGS, stored[KEY] ?? {});
+}
+
+export async function saveSettings(patch) {
+  const current = await getSettings();
+  const next = merge(current, patch);
+  await chrome.storage.local.set({ [KEY]: next });
+  return next;
+}
+
+/** Turn the sender allowlist into a Gmail `from:` clause. */
+export function buildSenderClause(senders) {
+  const active = (senders ?? []).filter((s) => s.enabled && s.pattern.trim());
+  if (!active.length) return null;
+  return '{' + active.map((s) => `from:${s.pattern.trim()}`).join(' ') + '}';
+}
+
+/** Defence in depth: re-check the sender after fetching the message. */
+export function senderAllowed(fromHeader, senders) {
+  const addr = (fromHeader.match(/<([^>]+)>/)?.[1] ?? fromHeader).trim().toLowerCase();
+  return (senders ?? []).some((rule) => {
+    if (!rule.enabled) return false;
+    const p = rule.pattern.trim().toLowerCase();
+    if (!p) return false;
+    if (p.startsWith('*@')) return addr.endsWith(p.slice(1));
+    return addr === p;
+  });
+}

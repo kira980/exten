@@ -1,0 +1,10 @@
+{
+  "name": "treatment-approval-crm-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome extension that turns Gmail treatment-approval emails into CRM patient records.",
+  "scripts": {
+    "test": "node --test tests/parse.test.mjs"
+  }
+}

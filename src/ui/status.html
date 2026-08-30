@@ -1,0 +1,24 @@
+<meta charset="utf-8">
+<title>Approval sync status</title>
+<link rel="stylesheet" href="ui.css">
+<body>
+  <h1>Approval sync status</h1>
+  <p class="hint">One row per email. Expand a row to see every step that ran, the fields that were parsed, and why anything failed.</p>
+
+  <div class="toolbar">
+    <button id="run" class="primary">Sync now</button>
+    <label class="muted"><input type="checkbox" id="onlyProblems"> Only show rows needing attention</label>
+    <span class="spacer"></span>
+    <button id="clear">Clear finished rows</button>
+    <button id="refresh">Refresh</button>
+  </div>
+
+  <div class="status-banner" id="banner"></div>
+  <table>
+    <thead>
+      <tr><th style="width:150px">Received</th><th>Email</th><th style="width:130px">Patient</th><th style="width:120px">Status</th><th style="width:170px">Actions</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script type="module" src="status.js"></script>
+</body>

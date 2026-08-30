@@ -1,0 +1,10 @@
+TREATMENT AUTHORIZATION
+
+Patient ID: 990211		DOB: 1985-11-02
+Beneficiary Name: Layla Hassan		Sex: F
+Authorization Number: AUTH/77/2026		Payer: MedNet
+Procedure: Physiotherapy - 6 sessions
+Expiry Date: 15 Sep 2026
+
+> On Fri, 1 Aug 2026, Provider wrote:
+> Patient ID: SHOULD-NOT-BE-PARSED
