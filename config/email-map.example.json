@@ -1,0 +1,7 @@
+{
+  "firstName": "First\\s*name\\s*[:\\-]\\s*(.+)",
+  "lastName": "Last\\s*name\\s*[:\\-]\\s*(.+)",
+  "phone": "(?:Phone|Mobile|Tel)\\s*[:\\-]\\s*([+0-9 ()\\-]{6,})",
+  "email": "(?:E-?mail)\\s*[:\\-]\\s*([^\\s]+@[^\\s]+)",
+  "dob": "(?:DOB|Date of birth)\\s*[:\\-]\\s*([0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4})"
+}

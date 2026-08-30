@@ -1,0 +1,8 @@
+# Captures and patient data must never be committed.
+captures/
+*capture*.json
+!examples/sample-capture.json
+values.json
+patient*.json
+config/email-map.json
+node_modules/

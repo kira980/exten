@@ -1,0 +1,28 @@
+{
+  "name": "search-then-create-patient",
+  "note": "EXAMPLE ONLY - the URLs and field names are invented. Replace them with what analyze.mjs produces from your own capture.",
+  "steps": [
+    {
+      "name": "search",
+      "method": "GET",
+      "url": "https://crm.example.com/api/patients?q={{patient.phone}}",
+      "headers": { "accept": "application/json" },
+      "failUnlessOk": true,
+      "stopIf": { "path": "steps.search.total", "op": ">", "value": 0 }
+    },
+    {
+      "name": "create",
+      "method": "POST",
+      "url": "https://crm.example.com/api/patients",
+      "headers": { "accept": "application/json" },
+      "bodyType": "json",
+      "body": {
+        "first_name": "{{patient.firstName}}",
+        "last_name": "{{patient.lastName}}",
+        "mobile": "{{patient.phone}}",
+        "date_of_birth": "{{patient.dob}}",
+        "source": "email-intake"
+      }
+    }
+  ]
+}

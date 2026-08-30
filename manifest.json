@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "CRM Traffic Recorder",
+  "version": "0.1.0",
+  "description": "Records XHR/fetch/form traffic from a CRM so undocumented endpoints can be turned into replayable automation recipes.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "action": { "default_popup": "src/popup.html", "default_title": "CRM Traffic Recorder" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/injected.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    }
+  ]
+}

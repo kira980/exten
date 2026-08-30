@@ -1,0 +1,30 @@
+{
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "redacted": true,
+  "count": 3,
+  "entries": [
+    {
+      "kind": "fetch", "label": "search-patient", "method": "GET",
+      "url": "https://crm.example.com/api/v2/patients/search?query=0790000001&clinic=7",
+      "requestHeaders": { "accept": "application/json", "authorization": "[REDACTED]" },
+      "requestBody": null, "status": 200,
+      "responseHeaders": { "content-type": "application/json" },
+      "responseBody": "{\"total\":0,\"items\":[]}"
+    },
+    {
+      "kind": "fetch", "label": "create-patient", "method": "POST",
+      "url": "https://crm.example.com/api/v2/patients",
+      "requestHeaders": { "content-type": "application/json", "x-csrf-token": "[REDACTED]" },
+      "requestBody": "{\"person\":{\"given_name\":\"Zzqq\",\"family_name\":\"Testpatient\"},\"contact\":{\"mobile\":\"0790000001\"},\"birth_date\":\"1990-04-05\",\"clinic_id\":7}",
+      "status": 201,
+      "responseHeaders": { "content-type": "application/json" },
+      "responseBody": "{\"id\":48213,\"created\":true}"
+    },
+    {
+      "kind": "fetch", "label": "create-patient", "method": "POST",
+      "url": "https://www.google-analytics.com/collect",
+      "requestHeaders": {}, "requestBody": "ev=form_submit", "status": 200,
+      "responseHeaders": {}, "responseBody": ""
+    }
+  ]
+}

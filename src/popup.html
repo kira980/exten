@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="row">
+    <button id="toggle" class="primary">Start recording</button>
+    <span id="count" class="count">0</span>
+  </div>
+
+  <label class="lbl">Label the action you are about to do</label>
+  <input id="label" placeholder="e.g. create-patient / search-patient" />
+
+  <div class="row">
+    <button id="export">Export JSON</button>
+    <button id="clear" class="danger">Clear</button>
+  </div>
+  <label class="chk"><input type="checkbox" id="redact" checked> Redact auth headers/cookies on export</label>
+
+  <div class="hdr">Captured</div>
+  <div id="list" class="list"></div>
+
+  <details>
+    <summary>Replay a recipe</summary>
+    <label class="lbl">Recipe JSON</label>
+    <textarea id="recipe" rows="6" placeholder='{"steps":[...]}'></textarea>
+    <label class="lbl">Patient data JSON</label>
+    <textarea id="data" rows="4" placeholder='{"firstName":"Test","lastName":"Patient"}'></textarea>
+    <button id="run">Run on active tab</button>
+    <pre id="result" class="result"></pre>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>
