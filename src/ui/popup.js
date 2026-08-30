@@ -54,6 +54,9 @@ $('run').addEventListener('click', async () => {
 $('status').addEventListener('click', () =>
   chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/status.html') })
 );
+$('tryout').addEventListener('click', () =>
+  chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/tryout.html') })
+);
 $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 render().catch((err) => { $('banner').textContent = err.message; });

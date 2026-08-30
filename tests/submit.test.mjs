@@ -60,3 +60,40 @@ test('a missing page report is unconfirmed rather than a crash', () => {
   const v = classifySubmitResult(undefined, config);
   assert.equal(v.status, 'unconfirmed');
 });
+
+// ---------------------------------------------------------------------------
+// The save gate: three independent conditions, so no single wrong setting saves
+// ---------------------------------------------------------------------------
+
+import { shouldSubmit } from '../src/crm/submit.js';
+
+const live = { autoSubmit: true, form: { submitSelector: 'button[name="saveForm"]' } };
+
+test('a dry run never saves, whatever else is configured', () => {
+  const g = shouldSubmit(live, { dryRun: true });
+  assert.equal(g.submit, false);
+  assert.match(g.reason, /Dry run/);
+});
+
+test('autoSubmit off never saves', () => {
+  const g = shouldSubmit({ ...live, autoSubmit: false }, { dryRun: false });
+  assert.equal(g.submit, false);
+  assert.match(g.reason, /autoSubmit is off/);
+});
+
+test('no submit selector never saves', () => {
+  const g = shouldSubmit({ autoSubmit: true, form: {} }, { dryRun: false });
+  assert.equal(g.submit, false);
+  assert.match(g.reason, /No submit selector/);
+});
+
+test('all three conditions together are what allows a save', () => {
+  assert.equal(shouldSubmit(live, { dryRun: false }).submit, true);
+});
+
+test('the shipped defaults cannot save', async () => {
+  const { DEFAULT_SETTINGS } = await import('../src/common/settings.js');
+  assert.equal(DEFAULT_SETTINGS.dryRun, true);
+  assert.equal(DEFAULT_SETTINGS.crm.autoSubmit, false);
+  assert.equal(shouldSubmit(DEFAULT_SETTINGS.crm, { dryRun: DEFAULT_SETTINGS.dryRun }).submit, false);
+});

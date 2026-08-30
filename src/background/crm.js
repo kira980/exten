@@ -8,7 +8,7 @@
  */
 
 import { matchPatientRow, buildSearchUrl, buildSearchAttempts } from '../crm/match.js';
-import { classifySubmitResult } from '../crm/submit.js';
+import { classifySubmitResult, shouldSubmit } from '../crm/submit.js';
 
 export const MSG = {
   PING: 'CRM_PING',
@@ -200,15 +200,9 @@ export async function createPatient(record, config, { dryRun = false } = {}) {
     resultUrl: filledRes.url ?? null
   };
 
-  if (dryRun || !config.autoSubmit) {
-    return { ...base, submitted: false };
-  }
-  if (!config.form?.submitSelector) {
-    return {
-      ...base,
-      submitted: false,
-      needsHuman: 'No submit selector is configured, so the form was filled but not saved.'
-    };
+  const gate = shouldSubmit(config, { dryRun });
+  if (!gate.submit) {
+    return { ...base, submitted: false, needsHuman: gate.reason };
   }
 
   // Clicking Save navigates, which tears down the content script — so click,

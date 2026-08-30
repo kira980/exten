@@ -1,0 +1,41 @@
+<meta charset="utf-8">
+<title>Trial run</title>
+<link rel="stylesheet" href="ui.css">
+<body style="max-width: 980px; margin: 0 auto">
+  <h1>Trial run</h1>
+  <p class="hint">
+    Paste an approval email and walk the pipeline one step at a time. No Gmail account is
+    needed, no job is recorded, and <strong>nothing can be saved to the CRM from this page</strong> —
+    the fill step is hard-coded to dry run.
+  </p>
+
+  <div class="status-banner" id="banner">Ready.</div>
+
+  <fieldset>
+    <legend>The email</legend>
+    <label class="row"><span>From (optional)</span><input type="text" id="from" placeholder="approvals@clalit.example.org"></label>
+    <label class="row"><span>Subject (optional)</span><input type="text" id="subject" placeholder="מערכת אישורים כללית"></label>
+    <textarea id="text" style="min-height: 240px" placeholder="Paste the plain text of the approval letter here…"></textarea>
+    <div class="toolbar" style="margin-top:8px">
+      <button id="sample">Load the sample Clalit letter</button>
+      <button id="clear">Clear</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Run</legend>
+    <div class="toolbar">
+      <button id="parse" class="primary">1 · Parse only</button>
+      <button id="search">2 · Parse + look up in CRM</button>
+      <button id="fill">3 · Parse + look up + fill the form</button>
+    </div>
+    <p class="hint">
+      Step 1 touches nothing outside this extension. Step 2 only reads from the CRM.
+      Step 3 types into the new-patient form and leaves it on screen for you to check —
+      close the tab and nothing is written.
+    </p>
+  </fieldset>
+
+  <div id="results"></div>
+  <script type="module" src="tryout.js"></script>
+</body>

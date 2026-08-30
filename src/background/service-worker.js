@@ -6,6 +6,7 @@ import { listJobs, getJob, clearJobs, setStatus, STATUS } from '../common/jobs.j
 import { runOnce, processMessage, isRunning, buildQuery } from './pipeline.js';
 import * as crm from './crm.js';
 import * as gmail from './gmail.js';
+import { parseApprovalEmail } from '../parser/parse.js';
 
 const ALARM = 'approval-sweep';
 
@@ -109,6 +110,52 @@ const handlers = {
     const { crm: config } = await getSettings();
     if (!term?.trim()) throw new Error('Enter a patient id or ת.ז to search for.');
     return crm.findPatient(term.trim(), config);
+  },
+
+  /**
+   * Trial run over pasted email text — no Gmail, no job record, and no save.
+   *
+   * `mode` walks the same pipeline the real sweep uses, one step at a time:
+   *   'parse'  — text only, nothing outside the extension is touched
+   *   'search' — adds the CRM lookup, which is read-only
+   *   'fill'   — adds the form fill, forced to dry run so it CANNOT submit
+   */
+  async TRY_TEXT({ text, subject, from, mode = 'parse' }) {
+    if (!text?.trim()) throw new Error('Paste the email text first.');
+    const settings = await getSettings();
+    const parsed = parseApprovalEmail({ text, subject, from }, settings.parser);
+    const out = { mode, parsed };
+
+    if (mode === 'parse') return out;
+
+    if (!parsed.approved) {
+      out.stoppedBecause = `The letter reads as "${parsed.approvalStatus}", so the pipeline would stop here and never touch the CRM.`;
+      return out;
+    }
+    if (!parsed.ok) {
+      out.stoppedBecause = `Missing required field(s): ${parsed.missing.join(', ')}. The pipeline would stop here.`;
+      return out;
+    }
+
+    const lookupFields = settings.crm.lookupFields?.length ? settings.crm.lookupFields : ['patientId'];
+    const lookupField = lookupFields.find((f) => parsed.record[f]);
+    if (!lookupField) {
+      out.stoppedBecause = `No patient identifier in this letter — looked for ${lookupFields.join(', ')}.`;
+      return out;
+    }
+    out.lookupField = lookupField;
+    out.identifier = parsed.record[lookupField];
+    out.search = await crm.findPatient(out.identifier, settings.crm);
+
+    if (mode === 'search') return out;
+
+    if (out.search.found) {
+      out.stoppedBecause = `The patient already exists (CRM id ${out.search.patientId ?? 'unknown'}), so nothing would be created.`;
+      return out;
+    }
+    // dryRun is hard-coded, not read from settings: this path cannot save.
+    out.fill = await crm.createPatient(parsed.record, settings.crm, { dryRun: true });
+    return out;
   },
 
   async CHECK_CRM_PERMISSION() {

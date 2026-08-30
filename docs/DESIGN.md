@@ -247,6 +247,30 @@ Saudi PDPL, as applicable): a browser extension that reads clinical mail and
 writes to a clinical system is in scope for them, and the answers depend on your
 organisation, not on this code.
 
+## Testing without saving anything
+
+The extension ships unable to save: `dryRun: true` and `autoSubmit: false`.
+`shouldSubmit()` requires **three** independent conditions before a click — not
+a dry run, autoSubmit on, and a submit selector configured — so no single wrong
+setting can cause an unintended write. A test asserts the shipped defaults
+cannot save.
+
+The **Trial run** page (`src/ui/tryout.html`, linked from the popup) walks the
+real pipeline over pasted email text, with no Gmail account, no job record, and
+no possibility of a save — its fill step passes `dryRun: true` literally rather
+than reading it from settings. Three steps, in increasing order of reach:
+
+1. **Parse only** — nothing outside the extension is touched. Shows the verdict
+   and the line it matched on, every parsed field, and any warnings.
+2. **Parse + look up** — adds the CRM search, which is read-only. Shows each
+   lookup attempt and its row count, so a "would be created" can be checked
+   against what the CRM actually returned.
+3. **Parse + look up + fill** — types into the new-patient form and leaves it on
+   screen with each filled field outlined. Close the tab and nothing is written.
+
+This is the fastest way to onboard a new sender: paste a letter, see which
+labels were missed, add aliases in Options, paste again.
+
 ## Setup
 
 1. **Google Cloud**: create a project, enable the Gmail API, configure the OAuth

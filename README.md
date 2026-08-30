@@ -44,12 +44,24 @@ src/
     settings.js         schema + defaults + sender allowlist logic
     jobs.js             per-email job store
   ui/
-    popup / status / options
+    popup / status / options / tryout (trial run over pasted text)
 tests/
   parse.test.mjs        30 tests over tests/fixtures/* (incl. a Clalit letter)
   match.test.mjs        18 tests on CRM search-result verification
-  submit.test.mjs        7 tests on the save verdict
+  submit.test.mjs       12 tests on the save verdict and the save gate
 ```
+
+## Testing it without saving anything
+
+The extension ships unable to save (`dryRun: true`, `autoSubmit: false`), and a
+save needs three independent conditions to line up — a test asserts the shipped
+defaults cannot write.
+
+Open the popup → **Trial run**, click *Load the sample Clalit letter*, and walk
+the three steps: parse only (touches nothing), parse + CRM lookup (read-only),
+parse + lookup + fill (types into the form and leaves it for you; close the tab
+and nothing is written). No Gmail account is needed for any of it, so this works
+before OAuth is set up.
 
 ## Getting started
 

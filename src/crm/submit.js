@@ -55,3 +55,19 @@ export function formPatternFrom(newPatientUrl) {
   const m = String(newPatientUrl ?? '').match(/(\/[^/]+\/new\/)/);
   return m ? m[1] : null;
 }
+
+/**
+ * Whether a fill is allowed to click Save.
+ *
+ * Three independent conditions must all hold, so no single wrong setting can
+ * cause an unintended save: not a dry run, autoSubmit explicitly on, and a
+ * submit selector actually configured.
+ */
+export function shouldSubmit(config = {}, { dryRun = false } = {}) {
+  if (dryRun) return { submit: false, reason: 'Dry run: the form is filled but never saved.' };
+  if (!config.autoSubmit) return { submit: false, reason: 'autoSubmit is off: the form is filled but not saved.' };
+  if (!config.form?.submitSelector) {
+    return { submit: false, reason: 'No submit selector is configured, so the form was filled but not saved.' };
+  }
+  return { submit: true, reason: 'Saving.' };
+}
