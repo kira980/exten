@@ -26,8 +26,8 @@
     <summary>Replay a recipe</summary>
     <label class="lbl">Recipe JSON</label>
     <textarea id="recipe" rows="6" placeholder='{"steps":[...]}'></textarea>
-    <label class="lbl">Patient data JSON</label>
-    <textarea id="data" rows="4" placeholder='{"firstName":"Test","lastName":"Patient"}'></textarea>
+    <label class="lbl">Patient data JSON &mdash; one object, or an array to batch</label>
+    <textarea id="data" rows="4" placeholder='{"firstName":"Test","lastName":"Patient"}&#10;or [{...},{...}]'></textarea>
     <button id="run">Run on active tab</button>
     <pre id="result" class="result"></pre>
   </details>

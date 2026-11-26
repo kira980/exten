@@ -126,12 +126,31 @@ Things to fix in the draft by hand: values that came out hardcoded but are
 really per-patient, IDs the CRM generated (`clinic_id`, tenant ids — usually
 keep them), and anything the analyzer redacted.
 
+## 4b. Shortcut: skip the extension entirely
+
+If you can already see the request in DevTools, you do not need to record it.
+Network tab → right-click the request → **Copy** → **Copy as cURL**, paste it
+into a file, then:
+
+```bash
+node tools/from-curl.mjs req.txt --name create-patient \
+  --values captures/values.json --emit recipes/create-patient.json
+```
+
+It strips the cookie/authorization headers (and tells you which it dropped),
+keeps the ones that matter like `x-csrf-token` and `x-requested-with`, and
+reports any value it could **not** find in the request — which is itself useful,
+because it means that field goes somewhere else.
+
 ## 5. Run it
 
 **From the browser (preferred).** The popup's *Replay a recipe* section paste
 the recipe and a patient JSON, then run it on the active CRM tab. Requests go
 out from the page with your existing session, so cookies, CSRF tokens and
 same-origin rules all just work. Test against a scratch patient first.
+
+Paste a single object to do one patient, or a JSON **array** to do many — they
+run one at a time, in order, with the result of each shown as it finishes.
 
 **From Node**, when the CRM accepts an auth header you can supply:
 
@@ -143,7 +162,33 @@ node tools/replay.mjs recipes/create-patient.json patient.json \
 
 `--dry` prints exactly what would be sent without sending it. Always start there.
 
-## 6. From an email
+## 6. Many patients at once
+
+`tools/batch.mjs` runs one recipe over a CSV or a JSON array. **It sends
+nothing without `--go`:**
+
+```bash
+# shows every request it would send, sends none of them
+node tools/batch.mjs recipes/create-patient.json patients.csv
+
+# for real, with a log
+node tools/batch.mjs recipes/create-patient.json patients.csv --go \
+  --header "Cookie: session=..." --log runs/today.jsonl --delay 800
+```
+
+The CSV header row supplies the field names, so `firstName,lastName,phone,dob`
+feeds `{{patient.firstName}}` and friends.
+
+The log is JSON Lines, one row per patient. Point a re-run at the same `--log`
+and rows already recorded as ok are skipped, so an interrupted run resumes
+rather than creating everyone twice. `--delay` spaces the requests out;
+`--stop-on-error` halts on the first failure instead of carrying on.
+
+Duplicate protection comes from two places and you want both: the `stopIf` on
+the search step (the CRM's own answer about whether the patient exists) and the
+resume log (what this tool already did).
+
+## 7. From an email
 
 ```bash
 cp config/email-map.example.json config/email-map.json   # then tune the regexes
@@ -172,8 +217,11 @@ src/content.js           bridge between page and extension
 src/background.js        entry storage
 src/popup.*              record / export / replay UI
 tools/analyze.mjs        capture -> endpoint report + draft recipe
-tools/replay.mjs         run a recipe from Node
+tools/from-curl.mjs      DevTools "Copy as cURL" -> recipe
+tools/replay.mjs         run one recipe from Node
+tools/batch.mjs          run a recipe over a CSV/JSON list, with resume
 tools/parse-email.mjs    email -> patient JSON
+tools/lib/template.mjs   shared placeholder + condition engine
 recipes/                 your recipes (one example included)
 captures/                recordings - gitignored
 ```

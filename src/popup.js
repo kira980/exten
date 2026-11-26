@@ -124,6 +124,27 @@ $('export').addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 
+function runOnce(tabId, recipe, data) {
+  return new Promise(async (resolve) => {
+    const runId = Math.random().toString(36).slice(2);
+    await chrome.storage.local.remove('lastRecipeResult');
+    chrome.tabs.sendMessage(tabId, { type: 'RUN_RECIPE', recipe, data, runId });
+    const started = Date.now();
+    const poll = setInterval(async () => {
+      const { lastRecipeResult } = await chrome.storage.local.get('lastRecipeResult');
+      if (lastRecipeResult && lastRecipeResult.runId === runId) {
+        clearInterval(poll);
+        resolve(lastRecipeResult);
+      } else if (Date.now() - started > 30000) {
+        clearInterval(poll);
+        resolve({ ok: false, error: 'timed out waiting for the page' });
+      }
+    }, 400);
+  });
+}
+
+const label = (d, i) => d.phone || d.email || d.mrn || `row${i + 1}`;
+
 $('run').addEventListener('click', async () => {
   const out = $('result');
   let recipe, data;
@@ -136,21 +157,38 @@ $('run').addEventListener('click', async () => {
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) { out.textContent = 'No active tab.'; return; }
-  const runId = Math.random().toString(36).slice(2);
-  out.textContent = 'Running...';
-  await chrome.storage.local.remove('lastRecipeResult');
-  chrome.tabs.sendMessage(tab.id, { type: 'RUN_RECIPE', recipe, data, runId });
-  const started = Date.now();
-  const poll = setInterval(async () => {
+
+  // One object or an array of them - an array runs one at a time, in order.
+  const rows = Array.isArray(data) ? data : [data];
+  const btn = $('run');
+  btn.disabled = true;
+  const lines = [];
+  let ok = 0, failed = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    const name = label(rows[i], i);
+    out.textContent = [...lines, `[${i + 1}/${rows.length}] ${name}: running...`].join('\n');
+    const res = await runOnce(tab.id, recipe, rows[i]);
+    const steps = (res.log || []).map((l) =>
+      l.skipped ? `${l.step} skipped`
+      : l.stopped ? `${l.step} stopped (already exists)`
+      : l.aborted ? `${l.step} ABORTED ${l.reason}`
+      : `${l.step} ${l.status}`).join(' | ');
+    const good = res.ok && !(res.log || []).some((l) => l.aborted);
+    good ? ok++ : failed++;
+    lines.push(`[${i + 1}/${rows.length}] ${name}: ${good ? 'ok' : 'FAILED'} ${steps}${res.error ? ' ' + res.error : ''}`);
+    out.textContent = lines.join('\n');
+    if (i < rows.length - 1) await new Promise((r) => setTimeout(r, 600));
+  }
+
+  if (rows.length > 1) {
+    lines.push(`\n${ok} ok, ${failed} failed`);
+    out.textContent = lines.join('\n');
+  } else {
     const { lastRecipeResult } = await chrome.storage.local.get('lastRecipeResult');
-    if (lastRecipeResult && lastRecipeResult.runId === runId) {
-      clearInterval(poll);
-      out.textContent = JSON.stringify(lastRecipeResult, null, 2);
-    } else if (Date.now() - started > 30000) {
-      clearInterval(poll);
-      out.textContent = 'Timed out waiting for the page to answer.';
-    }
-  }, 500);
+    out.textContent = lines.join('\n') + '\n\n' + JSON.stringify(lastRecipeResult, null, 2);
+  }
+  btn.disabled = false;
 });
 
 init();

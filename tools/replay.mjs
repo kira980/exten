@@ -7,6 +7,7 @@
 //        --header "Cookie: session=..." --header "X-CSRF-Token: ..." [--dry]
 
 import fs from 'node:fs';
+import { buildRequest, test } from './lib/template.mjs';
 
 const args = process.argv.slice(2);
 const positional = args.filter((a, i) => !a.startsWith('--') && !(args[i - 1] || '').startsWith('--header'));
@@ -29,41 +30,6 @@ if (!recipePath) {
 const recipe = JSON.parse(fs.readFileSync(recipePath, 'utf8'));
 const patient = dataPath ? JSON.parse(fs.readFileSync(dataPath, 'utf8')) : {};
 
-const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
-
-function fill(node, ctx) {
-  if (typeof node === 'string') {
-    const whole = node.match(/^\{\{\s*([^}]+?)\s*\}\}$/);
-    if (whole) return getPath(ctx, whole[1]);
-    return node.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, p) => {
-      const v = getPath(ctx, p);
-      return v == null ? '' : String(v);
-    });
-  }
-  if (Array.isArray(node)) return node.map((n) => fill(n, ctx));
-  if (node && typeof node === 'object') {
-    const out = {};
-    for (const k of Object.keys(node)) out[fill(k, ctx)] = fill(node[k], ctx);
-    return out;
-  }
-  return node;
-}
-
-function test(cond, ctx) {
-  if (!cond) return false;
-  const left = getPath(ctx, cond.path);
-  switch (cond.op || '==') {
-    case '==': return left == cond.value;
-    case '!=': return left != cond.value;
-    case '>': return Number(left) > Number(cond.value);
-    case '<': return Number(left) < Number(cond.value);
-    case 'exists': return left !== undefined && left !== null;
-    case 'empty': return left == null || left === '' || (Array.isArray(left) && left.length === 0);
-    case 'nonempty': return Array.isArray(left) ? left.length > 0 : !!left;
-    default: return false;
-  }
-}
-
 const ctx = { patient, steps: {} };
 
 for (const step of recipe.steps || []) {
@@ -71,24 +37,12 @@ for (const step of recipe.steps || []) {
     console.log(`- ${step.name}: skipped (skipIf)`);
     continue;
   }
-  const url = fill(step.url, ctx);
-  const headers = { ...fill(step.headers || {}, ctx), ...extraHeaders };
-  const init = { method: step.method || 'GET', headers };
-  if (step.body != null && !['GET', 'HEAD'].includes(init.method)) {
-    const body = fill(step.body, ctx);
-    if (step.bodyType === 'form') {
-      init.body = new URLSearchParams(body).toString();
-      headers['content-type'] = headers['content-type'] || 'application/x-www-form-urlencoded;charset=UTF-8';
-    } else {
-      init.body = typeof body === 'string' ? body : JSON.stringify(body);
-      headers['content-type'] = headers['content-type'] || 'application/json';
-    }
-  }
+  const { url, init } = buildRequest(step, ctx, extraHeaders);
 
   if (dry) {
     console.log(`\n--- ${step.name} (dry run) ---`);
     console.log(init.method, url);
-    console.log(headers);
+    console.log(init.headers);
     if (init.body) console.log(init.body);
     continue;
   }
